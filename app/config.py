@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     connector_mode: str = "mock"
     tenant_id: str = "demo-tenant"
+    ops_api_token: str = ""
     database_url: str = "postgresql+asyncpg://enterprise:enterprise@postgres:5432/enterprise"
     neo4j_uri: str = "bolt://neo4j:7687"
     neo4j_user: str = "neo4j"
