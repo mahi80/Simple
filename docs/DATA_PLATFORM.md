@@ -21,6 +21,7 @@ Connector sync persists normalized records to PostgreSQL, projects them to Neo4j
 AWS Emulator is an optional local API endpoint for AWS CLI/SDK integration tests. It is built from AWS's official package using the Dockerfile under `infra/aws-emulator`; AWS does not publish a prebuilt container image.
 
 ```bash
+mkdir -p ~/.aws/emulator
 docker compose --profile aws-tools up -d --build aws-emulator
 source scripts/aws-emulator-env.sh
 aws sts get-caller-identity
