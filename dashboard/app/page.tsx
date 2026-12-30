@@ -19,7 +19,7 @@ const timestamp = (value?: string | null) => value ? new Date(value).toLocaleStr
 
 function statusTone(value?: string) {
   const status = (value ?? "unknown").toLowerCase();
-  if (["ok", "healthy", "connected", "ready", "success"].includes(status)) return "good";
+  if (["ok", "healthy", "connected", "ready", "success", "succeeded"].includes(status)) return "good";
   if (["error", "failed", "unhealthy"].includes(status)) return "bad";
   return "neutral";
 }
