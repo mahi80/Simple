@@ -136,7 +136,7 @@ resource "aws_iam_policy" "msk_client" {
       Effect   = "Allow"
       Action   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
       Resource = [aws_msk_serverless_cluster.events[0].arn]
-    }, {
+      }, {
       Effect   = "Allow"
       Action   = [
         "kafka-cluster:DescribeTopic",
@@ -147,7 +147,7 @@ resource "aws_iam_policy" "msk_client" {
       Resource = [
         "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*",
       ]
-    }, {
+      }, {
       Effect   = "Allow"
       Action   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
       Resource = [
