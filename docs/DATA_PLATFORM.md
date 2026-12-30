@@ -2,9 +2,10 @@
 
 ## Local development
 
-The Compose stack adds Redpanda (Kafka-compatible broker) and MinIO (S3-compatible object storage). Start it with:
+Start the default application stack:
 
 ```bash
+cp .env.example .env
 docker compose up --build
 ```
 
@@ -13,21 +14,56 @@ docker compose up --build
 - MinIO console: `http://localhost:9001` (local-only credentials from `.env.example`).
 - S3 endpoint inside Compose: `http://minio:9000`.
 
-The versioned `RecordEvent` envelope carries tenant, source, source record ID, deterministic event ID, occurrence time and a normalized record snapshot. Tenant ID is the Kafka partition key to preserve per-tenant partition ordering. The connector sync path now publishes each normalized record to Kafka and writes the page as immutable JSONL to S3 after PostgreSQL/Neo4j/OpenSearch projections succeed. The connector checkpoint advances only after these sinks succeed. A replay reuses the deterministic event ID for the same record version, allowing downstream consumers to deduplicate. Consumers disable auto-commit, retry handler failures with bounded exponential backoff, and commit only after success or durable publication to a configured dead-letter topic. Without a DLQ, exhausted failures stop the consumer and leave the offset uncommitted for operator recovery. Delivery remains at-least-once, not exactly-once end-to-end.
+Connector sync persists normalized records to PostgreSQL, projects them to Neo4j/OpenSearch, publishes versioned events to Kafka and writes each page to the S3 raw zone. The connector checkpoint advances only after all configured sinks succeed. Event IDs are deterministic for a record version, enabling downstream deduplication. Kafka delivery is at-least-once, not exactly-once.
 
-## S3 layout and Glue
+## AWS Emulator (official AWS API emulator)
 
-The S3 writer stores immutable newline-delimited JSON event batches under:
+AWS Emulator is an optional local API endpoint for AWS CLI/SDK integration tests. It is built from AWS's official package using the Dockerfile under `infra/aws-emulator`; AWS does not publish a prebuilt container image.
+
+```bash
+docker compose --profile aws-tools up -d --build aws-emulator
+source scripts/aws-emulator-env.sh
+aws sts get-caller-identity
+aws s3api create-bucket --bucket emulator-smoke-test
+aws s3api list-buckets
+```
+
+The emulator listens on `https://127.0.0.1:9297`. The shell helper points AWS CLI/Boto3 calls in that shell at the emulator and trusts its generated CA certificate. Do not export these variables into normal AWS deployment shells. The emulator stores resources in memory and deletes them when it stops; IAM and resource policies are not evaluated as on AWS, so it must not be used for security validation or production workloads. Check the official release fidelity scores for each service/API operation before relying on it.
+
+AWS Emulator documentation: https://docs.aws.amazon.com/emulator/latest/userguide/what-is-service.html
+
+## AWS Glue 6.0 Local ETL
+
+The optional `glue-local` service uses AWS's published Glue 6.0 image, including the Glue ETL libraries and Spark runtime. It is separate from AWS Emulator: Glue Local runs Spark ETL code, while AWS Emulator emulates AWS API calls.
+
+Run the raw JSONL to Silver Parquet job against the MinIO raw zone:
+
+```bash
+docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local \
+  --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000 \
+  --conf spark.hadoop.fs.s3a.path.style.access=true \
+  --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false \
+  --conf spark.hadoop.fs.s3a.access.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.secret.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
+  /home/hadoop/workspace/jobs/glue/transform_raw_to_silver.py \
+  --input-path s3a://enterprise-lake/raw/ \
+  --output-path s3a://enterprise-lake/silver/enterprise_records/
+```
+
+The job validates required event fields and schema version, rejects invalid timestamps, deduplicates by `event_id`, derives `event_date`, and writes Parquet partitioned by tenant and event date. The Glue 6.0 image is large (allow at least 10 GB free disk space). The first run downloads the image.
+
+## S3 layout and Glue Catalog
+
+The raw writer stores newline-delimited event JSON under:
 
 ```
 raw/tenant_id=<tenant>/year=YYYY/month=MM/day=DD/<timestamp>-<event-id>.jsonl
 ```
 
-The Glue Crawler scans the raw prefix and registers discovered tables in the Glue Data Catalog. It discovers and updates schema metadata; it does not consume Kafka or perform the streaming transformations. Glue ETL/Spark jobs and curated Silver/Gold zones are a subsequent milestone.
+The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, least-privilege crawler role and crawler for the raw prefix. The crawler scans raw data and registers discovered schema metadata; it does not run the Spark transformation.
 
-## AWS deployment
-
-The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, least-privilege crawler role and crawler for the raw prefix.
+For real AWS deployment:
 
 ```bash
 cd infra/aws
@@ -36,12 +72,14 @@ terraform plan -var='lake_bucket_name=<globally-unique-bucket-name>'
 terraform apply -var='lake_bucket_name=<globally-unique-bucket-name>'
 ```
 
-Use an approved AWS identity (SSO/assumed role), remote state with locking and an environment-specific bucket name. Review the plan before applying. MSK Serverless can be provisioned optionally by setting `enable_msk_serverless=true`, `msk_subnet_ids` (at least two private subnets in separate Availability Zones) and `msk_security_group_ids`. The output exposes the IAM SASL bootstrap brokers and a narrowly scoped client policy ARN. Attach that policy to the workload role and configure the Kafka client with AWS MSK IAM authentication; the current local `aiokafka` publisher uses the standard Kafka protocol and does not yet implement the AWS IAM SASL signing plugin. Networking, Glue ETL jobs, Lake Formation permissions and production KMS policies remain deployment-specific follow-up work.
+Use an approved AWS identity, remote state with locking and an environment-specific bucket name. Review the plan before applying. Optional MSK Serverless provisioning requires at least two private subnet IDs and security group IDs. The application publisher still needs AWS MSK IAM SASL authentication before it can connect to MSK. Glue ETL deployment, Lake Formation governance, KMS policies, production networking and IAM integration remain deployment-specific work.
 
 ## Operational boundaries
 
-- Redpanda is a local Kafka-compatible development broker, not AWS MSK.
-- MinIO is a local S3-compatible emulator, not AWS S3.
-- Kafka publisher/consumer and S3 writer are reusable components; the API's connector sync path is not yet wired to publish events or land every batch automatically.
-- Glue control-plane wrapper requires AWS credentials and an existing crawler. Do not set a Glue crawler name when running only local MinIO.
-- No claim of exactly-once delivery: the design is at-least-once with deterministic event IDs and idempotent processing expected. A crash between Kafka publication and S3 landing can cause the Kafka event to be published again on retry; consumers must deduplicate by event_id.
+- Redpanda is a local Kafka-compatible broker, not AWS MSK.
+- MinIO is the local S3-compatible object store used by the application and Glue Local test job.
+- AWS Emulator is an AWS API emulator; it does not run managed AWS service runtimes and does not validate IAM policy enforcement.
+- AWS Glue Local runs the ETL libraries locally; it is not a local copy of the managed Glue control plane or Glue Crawler service.
+- AWS Emulator state is in-memory and is lost when its process stops.
+- MinIO credentials and disabled OpenSearch security are local-development settings only.
+- The pipeline is at-least-once. A failure between Kafka publication and S3 landing can cause Kafka events to be republished; consumers must deduplicate using `event_id`.
