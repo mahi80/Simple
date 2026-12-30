@@ -121,3 +121,34 @@ The Gold job reads the Silver Parquet dataset, validates the fields required for
 The API writes each normalized record and its corresponding outbox event in one PostgreSQL transaction. This closes the failure window where the database commit succeeds but the process crashes before attempting Kafka publication. A background dispatcher polls the outbox every five seconds, including when no connector sync is running; connector syncs also drain pending events before advancing checkpoints. Publication failures leave the outbox row pending and record the last error and attempt count. The dispatcher marks an event published only after Kafka acknowledges it.
 
 The outbox is an at-least-once delivery mechanism, not an exactly-once guarantee. A process crash between Kafka acknowledgement and the PostgreSQL published-status update can produce a duplicate. Consumers must use the stable event_id for idempotency. The dispatcher claims rows in a short PostgreSQL transaction using `FOR UPDATE SKIP LOCKED`, marks them processing with a five-minute lease, and publishes outside the database transaction. Expired leases are reclaimable after a worker crash, and concurrent workers do not claim the same live lease. A duplicate is still possible if a lease expires during a slow publish or if the broker acknowledges before the worker records the published state. Published rows are retained for audit/recovery and currently have no automated retention policy. For an existing database created before lease support, apply `migrations/001_outbox_claim_lease.sql` before starting the updated application; fresh databases create the lease column automatically. S3 landing and Neo4j/OpenSearch projections are still separate sinks rather than part of the PostgreSQL transaction.
+
+
+## Incremental ETL runs
+
+Both Glue scripts support `--write-mode full` (the default) and bounded `--write-mode incremental`. Incremental runs require inclusive `--start-date` and `--end-date` values in `YYYY-MM-DD` format plus a caller-supplied `--batch-id`. The caller must pass a batch-scoped raw input prefix to Raw-to-Silver; the job filters valid records to the requested event-date window. Silver-to-Gold reads the Silver dataset and filters the same window before rebuilding the affected Gold tenant/date partitions.
+
+Incremental mode sets Spark's dynamic partition overwrite behavior. Silver and Gold outputs use overwrite mode but replace only partitions present in the bounded input, preserving unrelated tenant/date partitions. Incremental quarantine output is isolated under `<quarantine-path>/batch_id=<batch-id>/` and overwritten on replay of that batch ID, making a repeated batch deterministic rather than appending duplicate quarantine rows. Use a new batch ID for a new source batch. Do not reuse a batch ID for different input contents.
+
+Example Raw-to-Silver incremental run:
+
+```bash
+spark-submit jobs/glue/transform_raw_to_silver.py \\
+  --input-path s3a://enterprise-lake/raw/tenant_id=tenant-a/year=2026/month=12/day=30/ \\
+  --output-path s3a://enterprise-lake/silver/enterprise_records/ \\
+  --quarantine-path s3a://enterprise-lake/quarantine/raw_to_silver/ \\
+  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \\
+  --batch-id tenant-a-20261230-ingest-001
+```
+
+Example Gold incremental run:
+
+```bash
+spark-submit jobs/glue/transform_silver_to_gold.py \\
+  --input-path s3a://enterprise-lake/silver/enterprise_records/ \\
+  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \\
+  --quarantine-path s3a://enterprise-lake/quarantine/silver_to_gold/ \\
+  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \\
+  --batch-id gold-20261230-run-001
+```
+
+This is bounded, caller-orchestrated incremental processing, not an automatic watermark scheduler: no durable manifest registry or checkpoint table currently allocates batches, prevents a caller from skipping a raw prefix, or coordinates concurrent writers. Keep Glue job concurrency at one per output dataset until a transactional commit/manifest protocol is implemented. The caller must ensure the batch prefix is complete and that late-arriving events are included in a later date-window run.
