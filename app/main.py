@@ -1,23 +1,30 @@
 from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
+
+from app.agents.workflow import build_agent
 from app.config import settings
 from app.connectors.registry import build_connectors
-from app.storage.postgres import PostgresStore
-from app.graph.neo4j_store import Neo4jStore
-from app.retrieval.opensearch_store import OpenSearchStore
-from app.ingestion.service import IngestionService
 from app.context.service import ContextService
-from app.agents.workflow import build_agent
+from app.graph.neo4j_store import Neo4jStore
+from app.ingestion.service import IngestionService
+from app.retrieval.opensearch_store import OpenSearchStore
+from app.storage.postgres import PostgresStore
 
 connectors = build_connectors()
 postgres = PostgresStore(settings.database_url)
 graph = Neo4jStore(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
-search = OpenSearchStore(settings.opensearch_host, settings.opensearch_port,
-                         settings.opensearch_user, settings.opensearch_password)
+search = OpenSearchStore(
+    settings.opensearch_host,
+    settings.opensearch_port,
+    settings.opensearch_user,
+    settings.opensearch_password,
+)
 ingestion = IngestionService(postgres, graph, search)
 context = ContextService(search)
 agent = build_agent(context)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -28,7 +35,9 @@ async def lifespan(app: FastAPI):
     await postgres.close()
     await graph.close()
 
-app = FastAPI(title="Enterprise Intelligence Platform", version="0.2.0", lifespan=lifespan)
+
+app = FastAPI(title="Enterprise Intelligence Platform", version="0.2.1", lifespan=lifespan)
+
 
 class ContextRequest(BaseModel):
     tenant_id: str = settings.tenant_id
@@ -37,9 +46,11 @@ class ContextRequest(BaseModel):
     question: str
     limit: int = Field(default=8, ge=1, le=25)
 
+
 @app.get("/health")
 async def health():
-    return {"status":"ok","environment":settings.app_env,"connector_mode":settings.connector_mode}
+    return {"status": "ok", "environment": settings.app_env, "connector_mode": settings.connector_mode}
+
 
 @app.get("/connectors")
 async def connector_status():
@@ -48,8 +59,9 @@ async def connector_status():
         try:
             results.append(await connector.health())
         except Exception as exc:
-            results.append({"name":connector.name,"status":"error","detail":str(exc)})
-    return {"connectors":results}
+            results.append({"name": connector.name, "status": "error", "detail": str(exc)})
+    return {"connectors": results}
+
 
 @app.post("/connectors/{name}/sync")
 async def sync_connector(name: str):
@@ -61,23 +73,33 @@ async def sync_connector(name: str):
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Connector sync failed: {exc}") from exc
 
+
 @app.post("/context/search")
 async def search_context(request: ContextRequest):
     try:
-        hits = await context.retrieve(request.tenant_id, request.user_id,
-                                      request.group_ids, request.question, request.limit)
-        return {"results":hits,"count":len(hits)}
+        hits = await context.retrieve(
+            request.tenant_id, request.user_id, request.group_ids, request.question, request.limit
+        )
+        return {"results": hits, "count": len(hits)}
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Context retrieval failed: {exc}") from exc
+
 
 @app.post("/agent/ask")
 async def ask_agent(request: ContextRequest):
     try:
-        result = await agent.ainvoke({
-            "tenant_id":request.tenant_id,"user_id":request.user_id,
-            "group_ids":request.group_ids,"question":request.question
-        })
-        return {"answer":result.get("answer",""),"evidence":result.get("evidence",[]),
-                "mode":"grounded-deterministic"}
+        result = await agent.ainvoke(
+            {
+                "tenant_id": request.tenant_id,
+                "user_id": request.user_id,
+                "group_ids": request.group_ids,
+                "question": request.question,
+            }
+        )
+        return {
+            "answer": result.get("answer", ""),
+            "evidence": result.get("evidence", []),
+            "mode": result.get("mode", "unknown"),
+        }
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Agent execution failed: {exc}") from exc
