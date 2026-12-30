@@ -1,9 +1,8 @@
-"""Validate raw enterprise event JSONL and write Silver Parquet plus quarantine.
+"""Validate raw events and write Silver Parquet with full or bounded incremental mode.
 
-Run with the AWS Glue 6.0 local image or as an AWS Glue Spark job.
-Required arguments: --input-path, --output-path and --quarantine-path.
+Incremental mode requires a batch-scoped input prefix, batch ID and inclusive date
+window. It dynamically overwrites only touched tenant/date Silver partitions.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -17,20 +16,30 @@ from pyspark.sql import functions as F
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-path", required=True, help="Raw JSONL S3 or local path")
-    parser.add_argument("--output-path", required=True, help="Silver Parquet S3 or local path")
-    parser.add_argument(
-        "--quarantine-path", required=True, help="Invalid raw event JSON output path"
-    )
+    parser.add_argument("--input-path", required=True)
+    parser.add_argument("--output-path", required=True)
+    parser.add_argument("--quarantine-path", required=True)
+    parser.add_argument("--write-mode", choices=["full", "incremental"], default="full")
+    parser.add_argument("--start-date", help="Inclusive YYYY-MM-DD; required for incremental")
+    parser.add_argument("--end-date", help="Inclusive YYYY-MM-DD; required for incremental")
+    parser.add_argument("--batch-id", help="Stable caller-supplied batch identifier")
     parser.add_argument("--job-name", default="enterprise-raw-to-silver")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.write_mode == "incremental":
+        if not args.start_date or not args.end_date or not args.batch_id:
+            parser.error("incremental mode requires --start-date, --end-date and --batch-id")
+        if args.start_date > args.end_date:
+            parser.error("--start-date must not be after --end-date")
+    return args
 
 
 def main(argv: list[str] | None = None) -> None:
     args = parse_args(argv if argv is not None else sys.argv[1:])
-    spark_context = SparkContext.getOrCreate()
-    glue_context = GlueContext(spark_context)
+    glue_context = GlueContext(SparkContext.getOrCreate())
     spark = glue_context.spark_session
+    if args.write_mode == "incremental":
+        # Spark overwrites only partitions present in the incoming batch.
+        spark.conf.set("spark.sql.sources.partitionOverwriteMode", "dynamic")
     job = Job(glue_context)
     job.init(args.job_name, {"JOB_NAME": args.job_name})
 
@@ -42,50 +51,53 @@ def main(argv: list[str] | None = None) -> None:
 
     parsed = raw.withColumn("_parsed_occurred_at", F.to_timestamp("occurred_at"))
     invalid_condition = (
-        F.col("event_id").isNull()
-        | F.col("tenant_id").isNull()
-        | F.col("record_id").isNull()
-        | F.col("occurred_at").isNull()
-        | F.col("schema_version").isNull()
-        | (F.col("schema_version") != 1)
+        F.col("event_id").isNull() | F.col("tenant_id").isNull()
+        | F.col("record_id").isNull() | F.col("occurred_at").isNull()
+        | F.col("schema_version").isNull() | (F.col("schema_version") != 1)
         | F.col("_parsed_occurred_at").isNull()
     )
     invalid = parsed.filter(invalid_condition).withColumn(
         "quarantine_reason",
-        F.when(F.col("event_id").isNull(), F.lit("missing_event_id"))
-        .when(F.col("tenant_id").isNull(), F.lit("missing_tenant_id"))
-        .when(F.col("record_id").isNull(), F.lit("missing_record_id"))
-        .when(F.col("occurred_at").isNull(), F.lit("missing_occurred_at"))
-        .when(F.col("schema_version").isNull(), F.lit("missing_schema_version"))
-        .when(F.col("schema_version") != 1, F.lit("unsupported_schema_version"))
-        .otherwise(F.lit("invalid_occurred_at")),
+        F.when(F.col("event_id").isNull(), "missing_event_id")
+        .when(F.col("tenant_id").isNull(), "missing_tenant_id")
+        .when(F.col("record_id").isNull(), "missing_record_id")
+        .when(F.col("occurred_at").isNull(), "missing_occurred_at")
+        .when(F.col("schema_version").isNull(), "missing_schema_version")
+        .when(F.col("schema_version") != 1, "unsupported_schema_version")
+        .otherwise("invalid_occurred_at"),
     ).drop("_parsed_occurred_at")
-
     valid = parsed.filter(~invalid_condition).drop("_parsed_occurred_at")
+
+    if args.write_mode == "incremental":
+        valid = valid.filter(
+            (F.to_date("occurred_at") >= F.to_date(F.lit(args.start_date)))
+            & (F.to_date("occurred_at") <= F.to_date(F.lit(args.end_date)))
+        )
+
     quarantine_count = invalid.count()
     valid_count = valid.count()
+    if args.write_mode == "incremental":
+        quarantine = invalid.withColumn("batch_id", F.lit(args.batch_id))
+        quarantine.write.mode("append").partitionBy("batch_id", "quarantine_reason").json(
+            args.quarantine_path
+        )
+    else:
+        invalid.write.mode("overwrite").partitionBy("quarantine_reason").json(
+            args.quarantine_path
+        )
 
-    # Full-prefix rebuild semantics: replace both derived Silver and quarantine outputs.
-    (
-        invalid.write.mode("overwrite")
-        .partitionBy("quarantine_reason")
-        .json(args.quarantine_path)
-    )
     silver = (
         valid.dropDuplicates(["event_id"])
         .withColumn("occurred_at", F.to_timestamp("occurred_at"))
         .withColumn("event_date", F.to_date("occurred_at"))
         .withColumn("processed_at", F.current_timestamp())
     )
-    (
-        silver.write.mode("overwrite")
-        .format("parquet")
-        .partitionBy("tenant_id", "event_date")
-        .save(args.output_path)
-    )
+    silver.write.mode("overwrite").format("parquet").partitionBy(
+        "tenant_id", "event_date"
+    ).save(args.output_path)
     print(
-        f"Raw-to-Silver complete: valid_input_rows={valid_count}, "
-        f"quarantined_rows={quarantine_count}"
+        f"Raw-to-Silver mode={args.write_mode} batch_id={args.batch_id or 'full'} "
+        f"valid_input_rows={valid_count} quarantined_rows={quarantine_count}"
     )
     job.commit()
 
