@@ -26,3 +26,7 @@ output "glue_silver_job_name" {
 output "glue_silver_crawler_name" {
   value = aws_glue_crawler.silver_events.name
 }
+
+output "lake_ingest_policy_arn" {
+  value = aws_iam_policy.lake_ingest.arn
+}
