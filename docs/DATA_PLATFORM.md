@@ -54,6 +54,23 @@ docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local
 
 The job recursively reads JSONL files so the raw directory's `tenant_id=...` Hive-style path does not collide with the `tenant_id` field inside each event. It validates required event fields and schema version, rejects invalid timestamps, deduplicates by `event_id`, derives `event_date`, and writes Parquet partitioned by tenant and event date. The job uses overwrite mode at the supplied Silver output root so a full-raw-prefix rerun replaces the derived dataset rather than appending duplicate partitions; pass the complete raw prefix when using this mode. The Glue 6.0 image is large (allow at least 10 GB free disk space). The first run downloads the image.
 
+Run the Silver-to-Gold aggregation locally after the Silver job completes:
+
+```bash
+docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local \
+  --conf spark.hadoop.fs.s3a.endpoint=http://minio:9000 \
+  --conf spark.hadoop.fs.s3a.path.style.access=true \
+  --conf spark.hadoop.fs.s3a.connection.ssl.enabled=false \
+  --conf spark.hadoop.fs.s3a.access.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.secret.key=minioadmin \
+  --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
+  /home/hadoop/workspace/jobs/glue/transform_silver_to_gold.py \
+  --input-path s3a://enterprise-lake/silver/enterprise_records/ \
+  --output-path s3a://enterprise-lake/gold/daily_event_metrics/
+```
+
+Gold output is grouped by tenant, event date, source and event type, with event and distinct-record counts. Like Silver, it uses overwrite mode and expects a complete input dataset.
+
 ## S3 layout and Glue Catalog
 
 The raw writer stores newline-delimited event JSON under:
