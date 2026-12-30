@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     s3_endpoint_url: str = "http://minio:9000"
     aws_region: str = "us-east-1"
     glue_crawler_name: str = ""
+    glue_silver_job_name: str = ""
+    glue_gold_job_name: str = ""
     openai_api_key: str = ""
     openai_model: str = "gpt-4.1-mini"
     ms_graph_base_url: str = "https://graph.microsoft.com/v1.0"
