@@ -24,9 +24,9 @@ def test_dashboard_uses_server_side_token_proxy():
 
 def test_dashboard_does_not_fabricate_unavailable_etl_metrics():
     page = Path("dashboard/app/page.tsx").read_text()
-    assert "Telemetry pending" in page
-    assert "not yet connected" in page
+    assert "S3 / MinIO object metrics not yet exposed" in page
     assert "Not measured" in page
+    assert "Raw object and partition counts remain unmeasured" in page
 
 
 
@@ -37,3 +37,17 @@ def test_glue_monitor_is_read_only_and_exposes_recent_runs():
     assert 'asyncio.to_thread(self._get_job_runs, job_name)' in monitor
     assert '@app.get("/ops/glue", dependencies=[Depends(require_ops_token)])' in main
     assert 'fetch("/api/ops/glue"' in Path("dashboard/app/page.tsx").read_text()
+
+
+
+def test_dependency_health_checks_are_authenticated_and_independent():
+    main = Path("app/main.py").read_text()
+    monitor = Path("app/monitoring/dependencies.py").read_text()
+    page = Path("dashboard/app/page.tsx").read_text()
+    route = Path("dashboard/app/api/ops/dependencies/route.ts").read_text()
+    assert '@app.get("/ops/dependencies", dependencies=[Depends(require_ops_token)])' in main
+    assert 'asyncio.gather(*(run(name, check) for name, check in checks.items()))' in monitor
+    assert 'request_timeout=3' in monitor
+    assert 'fetch("/api/ops/dependencies"' in page
+    assert 'process.env.OPS_API_TOKEN' in route
+    assert 'Kafka broker health is not yet measured here' in page
