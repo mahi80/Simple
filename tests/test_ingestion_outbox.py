@@ -12,7 +12,7 @@ class FakeStore:
         self.published = []
         self.failures = []
 
-    async def pending_outbox(self, limit=100):
+    async def claim_outbox(self, limit=20):
         return self.items[:limit]
 
     async def mark_outbox_published(self, event_id):
