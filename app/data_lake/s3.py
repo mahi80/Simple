@@ -16,7 +16,7 @@ class S3LakeWriter:
             raise ValueError("S3 lake bucket is required")
         self.bucket = bucket
         self.prefix = prefix.strip("/")
-        self.client = boto3.client("s3", endpoint_url=endpoint_url)
+        self.client = boto3.client("s3", endpoint_url=endpoint_url or None)
 
     def write_events(self, events: list[RecordEvent]) -> str | None:
         if not events:
