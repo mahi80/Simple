@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sys
+from datetime import date
 
 from awsglue.context import GlueContext
 from awsglue.job import Job
@@ -24,8 +25,15 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     if args.write_mode == "incremental":
         if not args.start_date or not args.end_date or not args.batch_id:
             parser.error("incremental mode requires --start-date, --end-date and --batch-id")
-        if args.start_date > args.end_date:
+        try:
+            start = date.fromisoformat(args.start_date)
+            end = date.fromisoformat(args.end_date)
+        except ValueError:
+            parser.error("--start-date and --end-date must use YYYY-MM-DD")
+        if start > end:
             parser.error("--start-date must not be after --end-date")
+        if "/" in args.batch_id or args.batch_id in {".", ".."}:
+            parser.error("--batch-id must be a single safe path segment")
     return args
 
 
@@ -67,9 +75,12 @@ def main(argv: list[str] | None = None) -> None:
     quarantine_count = invalid.count()
     valid_count = valid.count()
     if args.write_mode == "incremental":
-        invalid.withColumn("batch_id", F.lit(args.batch_id)).write.mode("append").partitionBy(
-            "batch_id", "quarantine_reason"
-        ).json(args.quarantine_path)
+        batch_quarantine_path = (
+            f"{args.quarantine_path.rstrip('/')}/batch_id={args.batch_id}"
+        )
+        invalid.write.mode("overwrite").partitionBy("quarantine_reason").json(
+            batch_quarantine_path
+        )
     else:
         invalid.write.mode("overwrite").partitionBy("quarantine_reason").json(
             args.quarantine_path
