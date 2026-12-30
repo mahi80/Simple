@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, select
+from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, and_, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -54,6 +54,7 @@ class OutboxEvent(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
@@ -100,15 +101,29 @@ class PostgresStore:
                 await session.execute(statement)
             await session.commit()
 
-    async def pending_outbox(self, limit: int = 100) -> list[dict]:
+    async def claim_outbox(self, limit: int = 20, lease_seconds: int = 300) -> list[dict]:
+        now = datetime.now(timezone.utc)
         async with self.sessions() as session:
             result = await session.execute(
                 select(OutboxEvent)
-                .where(OutboxEvent.status == "pending")
+                .where(
+                    or_(
+                        OutboxEvent.status == "pending",
+                        and_(
+                            OutboxEvent.status == "processing",
+                            OutboxEvent.locked_until < now,
+                        ),
+                    )
+                )
                 .order_by(OutboxEvent.created_at, OutboxEvent.event_id)
                 .limit(limit)
+                .with_for_update(skip_locked=True)
             )
             rows = result.scalars().all()
+            for row in rows:
+                row.status = "processing"
+                row.locked_until = now + timedelta(seconds=lease_seconds)
+            await session.commit()
             return [
                 {
                     "event_id": row.event_id,
@@ -126,6 +141,7 @@ class PostgresStore:
                 row.status = "published"
                 row.published_at = datetime.now(timezone.utc)
                 row.last_error = None
+                row.locked_until = None
                 await session.commit()
 
     async def mark_outbox_failed(self, event_id: str, error: str):
@@ -133,6 +149,8 @@ class PostgresStore:
             row = await session.get(OutboxEvent, event_id)
             if row is not None:
                 row.attempts += 1
+                row.status = "pending"
+                row.locked_until = None
                 row.last_error = error[:4000]
                 await session.commit()
 
