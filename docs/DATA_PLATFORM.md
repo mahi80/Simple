@@ -49,10 +49,11 @@ docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local
   --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
   /home/hadoop/workspace/jobs/glue/transform_raw_to_silver.py \
   --input-path s3a://enterprise-lake/raw/ \
-  --output-path s3a://enterprise-lake/silver/enterprise_records/
+  --output-path s3a://enterprise-lake/silver/enterprise_records/ \\
+  --quarantine-path s3a://enterprise-lake/quarantine/raw_to_silver/
 ```
 
-The job recursively reads JSONL files so the raw directory's `tenant_id=...` Hive-style path does not collide with the `tenant_id` field inside each event. It validates required event fields and schema version, rejects invalid timestamps, deduplicates by `event_id`, derives `event_date`, and writes Parquet partitioned by tenant and event date. The job uses overwrite mode at the supplied Silver output root so a full-raw-prefix rerun replaces the derived dataset rather than appending duplicate partitions; pass the complete raw prefix when using this mode. The Glue 6.0 image is large (allow at least 10 GB free disk space). The first run downloads the image.
+The job recursively reads JSONL files so the raw directory's `tenant_id=...` Hive-style path does not collide with the `tenant_id` field inside each event. It validates required event fields, schema version and timestamps; invalid rows are written as JSON under `quarantine/raw_to_silver/` with a `quarantine_reason` partition, while valid rows are deduplicated by `event_id`, assigned `event_date`, and written as Parquet partitioned by tenant and event date. The job uses overwrite mode at the supplied Silver output root so a full-raw-prefix rerun replaces the derived dataset rather than appending duplicate partitions; pass the complete raw prefix when using this mode. The Glue 6.0 image is large (allow at least 10 GB free disk space). The first run downloads the image.
 
 Run the Silver-to-Gold aggregation locally after the Silver job completes:
 
@@ -66,10 +67,11 @@ docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local
   --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
   /home/hadoop/workspace/jobs/glue/transform_silver_to_gold.py \
   --input-path s3a://enterprise-lake/silver/enterprise_records/ \
-  --output-path s3a://enterprise-lake/gold/daily_event_metrics/
+  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \\
+  --quarantine-path s3a://enterprise-lake/quarantine/silver_to_gold/
 ```
 
-Gold output is grouped by tenant, event date, source and event type, with event and distinct-record counts. Like Silver, it uses overwrite mode and expects a complete input dataset.
+Gold output is grouped by tenant, event date, source and event type, with event and distinct-record counts. Invalid Silver rows are written as JSON under `quarantine/silver_to_gold/`, partitioned by `quarantine_reason`. Like Silver, it uses overwrite mode and expects a complete input dataset.
 
 ## S3 layout and Glue Catalog
 
@@ -111,7 +113,7 @@ Use an approved AWS identity, remote state with locking and an environment-speci
 
 ## Silver to Gold aggregation
 
-The Gold job reads the Silver Parquet dataset, validates the fields required for aggregation, deduplicates by `event_id`, and groups by tenant, event date, source and event type. It publishes `event_count` and `distinct_record_count` to `gold/daily_event_metrics/`, partitioned by tenant and event date. This is a tenant-scoped operational summary, not a business KPI model: domain-specific measures and definitions still need to be agreed with data owners. Both Glue jobs currently use overwrite mode and are intended for full-prefix rebuilds, not incremental partition updates. Run Silver successfully before Gold.
+The Gold job reads the Silver Parquet dataset, validates the fields required for aggregation, deduplicates by `event_id`, and groups by tenant, event date, source and event type. It publishes `event_count` and `distinct_record_count` to `gold/daily_event_metrics/`, partitioned by tenant and event date. This is a tenant-scoped operational summary, not a business KPI model: domain-specific measures and definitions still need to be agreed with data owners. Both Glue jobs currently use overwrite mode for their derived data and quarantine prefixes and are intended for full-prefix rebuilds, not incremental partition updates. Each run replaces the prior quarantine output, so archive a run externally before rerunning if historical quarantine retention is required. Run Silver successfully before Gold.
 
 
 ## Transactional event outbox
