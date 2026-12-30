@@ -62,7 +62,7 @@ The raw writer stores newline-delimited event JSON under:
 raw/tenant_id=<tenant>/year=YYYY/month=MM/day=DD/<timestamp>-<event-id>.jsonl
 ```
 
-The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, least-privilege crawler role and crawler for the raw prefix. The crawler scans raw data and registers discovered schema metadata; it does not run the Spark transformation.
+The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, a raw-zone crawler, an IAM-scoped Glue 6.0 ETL job, and a Silver-zone crawler. It uploads the same `jobs/glue/transform_raw_to_silver.py` script used by local Glue tests. The crawler scans raw data and registers discovered schema metadata; it does not run the Spark transformation.
 
 For real AWS deployment:
 
@@ -71,9 +71,15 @@ cd infra/aws
 terraform init
 terraform plan -var='lake_bucket_name=<globally-unique-bucket-name>'
 terraform apply -var='lake_bucket_name=<globally-unique-bucket-name>'
+
+# Start the managed Glue Spark job after the apply completes.
+aws glue start-job-run --job-name "$(terraform output -raw glue_silver_job_name)"
+
+# Discover the Silver Parquet schema in the Glue Data Catalog.
+aws glue start-crawler --name "$(terraform output -raw glue_silver_crawler_name)"
 ```
 
-Use an approved AWS identity, remote state with locking and an environment-specific bucket name. Review the plan before applying. Optional MSK Serverless provisioning requires at least two private subnet IDs and security group IDs. The application publisher still needs AWS MSK IAM SASL authentication before it can connect to MSK. Glue ETL deployment, Lake Formation governance, KMS policies, production networking and IAM integration remain deployment-specific work.
+Use an approved AWS identity, remote state with locking and an environment-specific bucket name. Review the plan before applying. Optional MSK Serverless provisioning requires at least two private subnet IDs and security group IDs. The application publisher still needs AWS MSK IAM SASL authentication before it can connect to MSK. Lake Formation governance, KMS policies, production networking and IAM integration remain deployment-specific work.
 
 ## Operational boundaries
 
