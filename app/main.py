@@ -13,6 +13,7 @@ from app.data_lake.s3 import S3LakeWriter
 from app.graph.neo4j_store import Neo4jStore
 from app.ingestion.service import IngestionService
 from app.monitoring.aws_glue import GlueJobMonitor
+from app.monitoring.dependencies import DependencyMonitor
 from app.retrieval.opensearch_store import OpenSearchStore
 from app.storage.postgres import PostgresStore
 from app.streaming.kafka import KafkaPublisher
@@ -35,6 +36,7 @@ glue_monitor = GlueJobMonitor(
     settings.aws_region,
     {"silver": settings.glue_silver_job_name, "gold": settings.glue_gold_job_name},
 )
+dependency_monitor = DependencyMonitor(postgres, graph, search)
 
 
 @asynccontextmanager
@@ -98,6 +100,11 @@ async def ops_connectors():
 @app.get("/ops/glue", dependencies=[Depends(require_ops_token)])
 async def ops_glue():
     return await glue_monitor.get_status()
+
+
+@app.get("/ops/dependencies", dependencies=[Depends(require_ops_token)])
+async def ops_dependencies():
+    return await dependency_monitor.get_status()
 
 
 @app.get("/health")
