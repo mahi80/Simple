@@ -42,6 +42,7 @@ def main(argv: list[str] | None = None) -> None:
         | F.col("tenant_id").isNull()
         | F.col("record_id").isNull()
         | F.col("occurred_at").isNull()
+        | F.col("schema_version").isNull()
         | (F.col("schema_version") != 1)
     )
     invalid_count = invalid.limit(1).count()
@@ -58,7 +59,7 @@ def main(argv: list[str] | None = None) -> None:
         raise ValueError("Raw event input contains an invalid occurred_at timestamp")
 
     (
-        silver.write.mode("append")
+        silver.write.mode("overwrite")
         .format("parquet")
         .partitionBy("tenant_id", "event_date")
         .save(args.output_path)
