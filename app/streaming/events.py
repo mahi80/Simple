@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid5
 
 from pydantic import BaseModel, Field
 
@@ -10,7 +10,7 @@ from app.models import EnterpriseRecord
 class RecordEvent(BaseModel):
     """Versioned, replayable event envelope for normalized enterprise records."""
 
-    event_id: str = Field(default_factory=lambda: str(uuid4()))
+    event_id: str = ""
     event_type: str = "enterprise.record.upserted"
     schema_version: int = 1
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -22,7 +22,14 @@ class RecordEvent(BaseModel):
 
     @classmethod
     def from_record(cls, record: EnterpriseRecord) -> "RecordEvent":
+        event_id = str(
+            uuid5(
+                NAMESPACE_URL,
+                f"{record.id}:{record.updated_at.isoformat()}:{record.is_deleted}",
+            )
+        )
         return cls(
+            event_id=event_id,
             tenant_id=record.tenant_id,
             record_id=record.id,
             source=record.source,
