@@ -17,6 +17,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for full and bounded incremental Raw-to-Silver / Silver-to-Gold ETL with invalid-row quarantine and replay-safe batch paths.
 - Terraform for a private/versioned S3 bucket, Glue Catalog database, raw/Silver/Gold crawlers, Glue 6.0 Raw-to-Silver and Silver-to-Gold ETL, and scoped workload IAM policies.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
+- Next.js operations dashboard with tenant-scoped PostgreSQL/outbox metrics, connector health, sync checkpoints and recent delivery errors.
 - GitHub Actions CI.
 
 ## Quick start
@@ -26,7 +27,11 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`. Start the optional AWS development tools with `docker compose --profile aws-tools up -d aws-emulator` (builds AWS Emulator from AWS's published package) and use `docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local ...` for Glue ETL.
+Open http://localhost:3000 for the Next.js operations dashboard and http://localhost:8000/docs for the FastAPI API. Call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`. Start the optional AWS development tools with `docker compose --profile aws-tools up -d aws-emulator` (builds AWS Emulator from AWS's published package) and use `docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local ...` for Glue ETL.
+
+## Operations dashboard
+
+The Next.js dashboard runs as the `dashboard` Compose service on port 3000 and polls read-only operations endpoints every 15 seconds. Set `OPS_API_TOKEN` in `.env` (the local example value is not suitable for production); the Next.js server proxies dashboard requests to FastAPI and keeps the token server-side. The API endpoints are `/ops/overview` and `/ops/connectors`. Current metrics include tenant-scoped record counts, outbox state/attempts, connector health, sync checkpoints and recent outbox errors. Glue job and S3 object/partition telemetry are explicitly marked unmeasured until job-run and object-store metrics are integrated. This console is read-only and is not a substitute for production SSO/RBAC.
 
 ## AWS coding-agent workflow
 
