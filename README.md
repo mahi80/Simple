@@ -14,7 +14,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Versioned Kafka event envelope, transactional PostgreSQL outbox, idempotent Kafka producer and at-least-once consumer contract.
 - Local Redpanda Kafka-compatible broker and MinIO S3-compatible data lake in Docker Compose.
 - S3 raw-zone JSONL writer and AWS Glue Crawler control-plane wrapper.
-- Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for Raw-to-Silver and Silver-to-Gold ETL.
+- Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for Raw-to-Silver and Silver-to-Gold ETL with invalid-row quarantine.
 - Terraform for a private/versioned S3 bucket, Glue Catalog database, raw/Silver/Gold crawlers, Glue 6.0 Raw-to-Silver and Silver-to-Gold ETL, and scoped workload IAM policies.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
 - GitHub Actions CI.
@@ -34,7 +34,7 @@ AWS-facing engineering tasks must follow [AGENTS.md](AGENTS.md) and [docs/AWS_AG
 
 ## Streaming and AWS data lake
 
-See [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md) for the Kafka event contract, local Redpanda/MinIO setup, S3 partition layout, Glue Crawler behavior and Terraform deployment.
+See [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md) for the Kafka event contract, local Redpanda/MinIO setup, S3 partition layout, Glue ETL quarantine/rebuild behavior, Glue Crawler behavior and Terraform deployment.
 
 **Scope note:** Connector sync persists records to PostgreSQL, Neo4j and OpenSearch, publishes versioned Kafka events, and lands each page in the S3-compatible raw zone before advancing its checkpoint. Redpanda and MinIO are local-compatible services, not AWS MSK or S3. AWS Emulator is for API/SDK integration testing, not production or IAM security validation. Glue 6.0 Local runs the raw-to-Silver Parquet job; it does not emulate the managed Glue control plane or Crawler. The Gold layer provides tenant-scoped daily event counts by source and event type.
 
