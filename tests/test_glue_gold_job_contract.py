@@ -1,0 +1,13 @@
+from pathlib import Path
+
+
+def test_glue_gold_job_aggregates_tenant_daily_source_events():
+    script = Path("jobs/glue/transform_silver_to_gold.py").read_text()
+    assert 'parser.add_argument("--input-path", required=True' in script
+    assert 'parser.add_argument("--output-path", required=True' in script
+    assert 'spark.read.parquet(args.input_path)' in script
+    assert 'dropDuplicates(["event_id"])' in script
+    assert '.groupBy("tenant_id", "event_date", "source", "event_type")' in script
+    assert 'countDistinct("record_id").alias("distinct_record_count")' in script
+    assert '.partitionBy("tenant_id", "event_date")' in script
+    assert 'mode("overwrite")' in script
