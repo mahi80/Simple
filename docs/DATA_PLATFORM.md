@@ -13,7 +13,7 @@ docker compose up --build
 - MinIO console: `http://localhost:9001` (local-only credentials from `.env.example`).
 - S3 endpoint inside Compose: `http://minio:9000`.
 
-The versioned `RecordEvent` envelope carries tenant, source, source record ID, event ID, occurrence time and a normalized record snapshot. Tenant ID is the Kafka partition key to preserve per-tenant partition ordering. Consumers disable auto-commit and commit only after the handler completes; handlers must remain idempotent because delivery is at-least-once, not exactly-once end-to-end.
+The versioned `RecordEvent` envelope carries tenant, source, source record ID, deterministic event ID, occurrence time and a normalized record snapshot. Tenant ID is the Kafka partition key to preserve per-tenant partition ordering. The connector sync path now publishes each normalized record to Kafka and writes the page as immutable JSONL to S3 after PostgreSQL/Neo4j/OpenSearch projections succeed. The connector checkpoint advances only after these sinks succeed. A replay reuses the deterministic event ID for the same record version, allowing downstream consumers to deduplicate. Consumers disable auto-commit and commit only after the handler completes; delivery remains at-least-once, not exactly-once end-to-end.
 
 ## S3 layout and Glue
 
@@ -44,4 +44,4 @@ Use an approved AWS identity (SSO/assumed role), remote state with locking and a
 - MinIO is a local S3-compatible emulator, not AWS S3.
 - Kafka publisher/consumer and S3 writer are reusable components; the API's connector sync path is not yet wired to publish events or land every batch automatically.
 - Glue control-plane wrapper requires AWS credentials and an existing crawler. Do not set a Glue crawler name when running only local MinIO.
-- No claim of exactly-once delivery: the design is at-least-once with idempotent processing expected.
+- No claim of exactly-once delivery: the design is at-least-once with deterministic event IDs and idempotent processing expected. A crash between Kafka publication and S3 landing can cause the Kafka event to be published again on retry; consumers must deduplicate by event_id.
