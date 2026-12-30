@@ -83,6 +83,7 @@ resource "aws_glue_crawler" "raw_events" {
   role          = aws_iam_role.glue_crawler.arn
   database_name = aws_glue_catalog_database.enterprise.name
   table_prefix  = "raw_"
+  schedule      = var.glue_crawler_schedule != "" ? var.glue_crawler_schedule : null
   s3_target {
     path = "s3://${aws_s3_bucket.lake.bucket}/raw/"
   }
