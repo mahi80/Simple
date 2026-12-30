@@ -68,7 +68,7 @@ resource "aws_iam_role_policy" "lake_read" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
-      Action = ["s3:ListBucket"]
+      Action = ["s3:ListBucket", "s3:GetBucketLocation"]
       Resource = [aws_s3_bucket.lake.arn]
     }, {
       Effect = "Allow"
