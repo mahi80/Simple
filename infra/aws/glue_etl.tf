@@ -48,7 +48,7 @@ resource "aws_iam_role_policy" "glue_etl_lake_access" {
         Resource = [aws_s3_bucket.lake.arn]
         Condition = {
           StringLike = {
-            "s3:prefix" = ["raw/*", "silver/*", "gold/*", "scripts/*"]
+            "s3:prefix" = ["raw/*", "silver/*", "gold/*", "scripts/*", "quarantine/*"]
           }
         }
       },
@@ -69,7 +69,7 @@ resource "aws_iam_role_policy" "glue_etl_lake_access" {
           "s3:AbortMultipartUpload",
           "s3:ListMultipartUploadParts"
         ]
-        Resource = ["${aws_s3_bucket.lake.arn}/silver/*", "${aws_s3_bucket.lake.arn}/gold/*"]
+        Resource = ["${aws_s3_bucket.lake.arn}/silver/*", "${aws_s3_bucket.lake.arn}/gold/*", "${aws_s3_bucket.lake.arn}/quarantine/*"]
       }
     ]
   })
