@@ -126,20 +126,21 @@ resource "aws_iam_policy" "msk_client" {
     Version = "2012-10-17"
     Statement = [{
       Effect = "Allow"
+      Action = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
+      Resource = [aws_msk_serverless_cluster.events[0].arn]
+    }, {
+      Effect = "Allow"
       Action = [
-        "kafka-cluster:Connect",
-        "kafka-cluster:DescribeCluster",
         "kafka-cluster:DescribeTopic",
         "kafka-cluster:CreateTopic",
         "kafka-cluster:WriteData",
-        "kafka-cluster:ReadData",
-        "kafka-cluster:DescribeGroup",
-        "kafka-cluster:AlterGroup"
+        "kafka-cluster:ReadData"
       ]
-      Resource = [
-        aws_msk_serverless_cluster.events[0].arn,
-        "${aws_msk_serverless_cluster.events[0].arn}/*"
-      ]
+      Resource = ["${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*"]
+    }, {
+      Effect = "Allow"
+      Action = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
+      Resource = ["${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":group/")}/*"]
     }]
   })
 }
