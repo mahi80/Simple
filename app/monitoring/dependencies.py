@@ -55,9 +55,11 @@ class DependencyMonitor:
             request_timeout_ms=3000,
             metadata_max_age_ms=3000,
         )
+        started = False
         try:
             await consumer.start()
-            partitions = await consumer.partitions_for_topic(self.kafka_topic)
+            started = True
+            partitions = consumer.partitions_for_topic(self.kafka_topic)
             if not partitions:
                 return {
                     "status": "unhealthy",
@@ -68,7 +70,8 @@ class DependencyMonitor:
                 "detail": f"Broker reachable; {len(partitions)} topic partition(s)",
             }
         finally:
-            await consumer.stop()
+            if started:
+                await consumer.stop()
 
     async def _object_storage(self) -> dict[str, Any]:
         await asyncio.to_thread(
