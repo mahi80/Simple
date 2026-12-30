@@ -48,7 +48,7 @@ def test_dependency_health_checks_are_authenticated_and_independent():
     assert '@app.get("/ops/dependencies", dependencies=[Depends(require_ops_token)])' in main
     assert 'asyncio.gather(*(run(name, check) for name, check in checks.items()))' in monitor
     assert 'request_timeout=3' in monitor
-    assert 'timeout=5' in monitor
+    assert 'timeout=6' in monitor
     assert 'fetch("/api/ops/dependencies"' in page
     assert 'process.env.OPS_API_TOKEN' in route
     assert 'Kafka topic metadata' in page
