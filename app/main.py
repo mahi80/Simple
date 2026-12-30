@@ -12,6 +12,7 @@ from app.context.service import ContextService
 from app.data_lake.s3 import S3LakeWriter
 from app.graph.neo4j_store import Neo4jStore
 from app.ingestion.service import IngestionService
+from app.monitoring.aws_glue import GlueJobMonitor
 from app.retrieval.opensearch_store import OpenSearchStore
 from app.storage.postgres import PostgresStore
 from app.streaming.kafka import KafkaPublisher
@@ -30,6 +31,10 @@ lake = S3LakeWriter(settings.s3_bucket, settings.s3_prefix_raw, settings.s3_endp
 ingestion = IngestionService(postgres, graph, search, publisher, lake)
 context = ContextService(search)
 agent = build_agent(context)
+glue_monitor = GlueJobMonitor(
+    settings.aws_region,
+    {"silver": settings.glue_silver_job_name, "gold": settings.glue_gold_job_name},
+)
 
 
 @asynccontextmanager
@@ -87,6 +92,12 @@ async def ops_connectors():
         except Exception as exc:  # noqa: BLE001 - isolate connector health failures
             results.append({"name": connector.name, "status": "error", "detail": str(exc)})
     return {"connectors": results}
+
+
+
+@app.get("/ops/glue", dependencies=[Depends(require_ops_token)])
+async def ops_glue():
+    return await glue_monitor.get_status()
 
 
 @app.get("/health")
