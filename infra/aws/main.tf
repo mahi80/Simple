@@ -92,3 +92,54 @@ resource "aws_glue_crawler" "raw_events" {
   }
   depends_on = [aws_iam_role_policy_attachment.glue_service, aws_iam_role_policy.lake_read]
 }
+
+resource "aws_msk_serverless_cluster" "events" {
+  count        = var.enable_msk_serverless ? 1 : 0
+  cluster_name = "${var.name_prefix}-events"
+
+  vpc_config {
+    subnet_ids         = var.msk_subnet_ids
+    security_group_ids = var.msk_security_group_ids
+  }
+
+  client_authentication {
+    sasl {
+      iam {
+        enabled = true
+      }
+    }
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(var.msk_subnet_ids) >= 2 && length(var.msk_security_group_ids) >= 1
+      error_message = "MSK Serverless requires at least two private subnets and one security group."
+    }
+  }
+}
+
+resource "aws_iam_policy" "msk_client" {
+  count       = var.enable_msk_serverless ? 1 : 0
+  name        = "${var.name_prefix}-msk-client"
+  description = "Produce and consume events on the enterprise MSK Serverless cluster."
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = [
+        "kafka-cluster:Connect",
+        "kafka-cluster:DescribeCluster",
+        "kafka-cluster:DescribeTopic",
+        "kafka-cluster:CreateTopic",
+        "kafka-cluster:WriteData",
+        "kafka-cluster:ReadData",
+        "kafka-cluster:DescribeGroup",
+        "kafka-cluster:AlterGroup"
+      ]
+      Resource = [
+        aws_msk_serverless_cluster.events[0].arn,
+        "${aws_msk_serverless_cluster.events[0].arn}/*"
+      ]
+    }]
+  })
+}
