@@ -1,15 +1,23 @@
-from datetime import datetime, timezone
-from sqlalchemy import DateTime, String, Text, JSON, Boolean, UniqueConstraint
+from datetime import datetime, timedelta, timezone
+
+from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
 from app.models import EnterpriseRecord
+from app.streaming.events import RecordEvent
+
 
 class Base(DeclarativeBase):
     pass
 
+
 class StoredRecord(Base):
     __tablename__ = "enterprise_records"
-    __table_args__ = (UniqueConstraint("tenant_id", "source", "source_id", name="uq_record_source"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "source", "source_id", name="uq_record_source"),
+    )
     id: Mapped[str] = mapped_column(String(512), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(200), index=True)
     source: Mapped[str] = mapped_column(String(80), index=True)
@@ -23,12 +31,31 @@ class StoredRecord(Base):
     attributes: Mapped[dict] = mapped_column(JSON)
     is_deleted: Mapped[bool] = mapped_column(Boolean, default=False)
 
+
 class SyncCheckpoint(Base):
     __tablename__ = "sync_checkpoints"
     connector: Mapped[str] = mapped_column(String(100), primary_key=True)
     tenant_id: Mapped[str] = mapped_column(String(200), primary_key=True)
     cursor: Mapped[str | None] = mapped_column(Text, nullable=True)
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class OutboxEvent(Base):
+    __tablename__ = "outbox_events"
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    tenant_id: Mapped[str] = mapped_column(String(200), index=True)
+    topic: Mapped[str] = mapped_column(String(249))
+    payload: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
 
 class PostgresStore:
     def __init__(self, database_url: str):
@@ -39,7 +66,10 @@ class PostgresStore:
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
 
-    async def upsert_records(self, records: list[EnterpriseRecord]):
+    async def upsert_records(
+        self, records: list[EnterpriseRecord], outbox_events: list[RecordEvent] | None = None,
+        topic: str = "enterprise.records.v1",
+    ):
         async with self.sessions() as session:
             for record in records:
                 row = await session.get(StoredRecord, record.id)
@@ -50,7 +80,61 @@ class PostgresStore:
                 else:
                     for key, value in values.items():
                         setattr(row, key, value)
+
+            # Persist source changes and event intent in one PostgreSQL transaction.
+            # The event_id primary key makes replays idempotent.
+            for event in outbox_events or []:
+                payload = event.model_dump(mode="json")
+                statement = (
+                    pg_insert(OutboxEvent)
+                    .values(
+                        event_id=event.event_id,
+                        tenant_id=event.tenant_id,
+                        topic=topic,
+                        payload=payload,
+                        status="pending",
+                        attempts=0,
+                    )
+                    .on_conflict_do_nothing(index_elements=["event_id"])
+                )
+                await session.execute(statement)
             await session.commit()
+
+    async def pending_outbox(self, limit: int = 100) -> list[dict]:
+        async with self.sessions() as session:
+            result = await session.execute(
+                select(OutboxEvent)
+                .where(OutboxEvent.status == "pending")
+                .order_by(OutboxEvent.created_at, OutboxEvent.event_id)
+                .limit(limit)
+            )
+            rows = result.scalars().all()
+            return [
+                {
+                    "event_id": row.event_id,
+                    "topic": row.topic,
+                    "payload": row.payload,
+                    "tenant_id": row.tenant_id,
+                }
+                for row in rows
+            ]
+
+    async def mark_outbox_published(self, event_id: str):
+        async with self.sessions() as session:
+            row = await session.get(OutboxEvent, event_id)
+            if row is not None:
+                row.status = "published"
+                row.published_at = datetime.now(timezone.utc)
+                row.last_error = None
+                await session.commit()
+
+    async def mark_outbox_failed(self, event_id: str, error: str):
+        async with self.sessions() as session:
+            row = await session.get(OutboxEvent, event_id)
+            if row is not None:
+                row.attempts += 1
+                row.last_error = error[:4000]
+                await session.commit()
 
     async def get_checkpoint(self, connector: str, tenant_id: str) -> str | None:
         async with self.sessions() as session:
