@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
