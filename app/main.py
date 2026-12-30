@@ -8,6 +8,7 @@ from app.graph.neo4j_store import Neo4jStore
 from app.retrieval.opensearch_store import OpenSearchStore
 from app.ingestion.service import IngestionService
 from app.context.service import ContextService
+from app.agents.workflow import build_agent
 
 connectors = build_connectors()
 postgres = PostgresStore(settings.database_url)
@@ -16,6 +17,7 @@ search = OpenSearchStore(settings.opensearch_host, settings.opensearch_port,
                          settings.opensearch_user, settings.opensearch_password)
 ingestion = IngestionService(postgres, graph, search)
 context = ContextService(search)
+agent = build_agent(context)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -67,3 +69,15 @@ async def search_context(request: ContextRequest):
         return {"results":hits,"count":len(hits)}
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Context retrieval failed: {exc}") from exc
+
+@app.post("/agent/ask")
+async def ask_agent(request: ContextRequest):
+    try:
+        result = await agent.ainvoke({
+            "tenant_id":request.tenant_id,"user_id":request.user_id,
+            "group_ids":request.group_ids,"question":request.question
+        })
+        return {"answer":result.get("answer",""),"evidence":result.get("evidence",[]),
+                "mode":"grounded-deterministic"}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Agent execution failed: {exc}") from exc
