@@ -1,0 +1,87 @@
+terraform {
+  required_version = ">= 1.6.0"
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_s3_bucket" "lake" {
+  bucket = var.lake_bucket_name
+}
+
+resource "aws_s3_bucket_public_access_block" "lake" {
+  bucket                  = aws_s3_bucket.lake.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "lake" {
+  bucket = aws_s3_bucket.lake.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_glue_catalog_database" "enterprise" {
+  name = var.glue_database_name
+}
+
+resource "aws_iam_role" "glue_crawler" {
+  name = "${var.name_prefix}-glue-crawler"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Principal = { Service = "glue.amazonaws.com" }
+      Action = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "glue_service" {
+  role       = aws_iam_role.glue_crawler.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole"
+}
+
+resource "aws_iam_role_policy" "lake_read" {
+  name = "${var.name_prefix}-lake-read"
+  role = aws_iam_role.glue_crawler.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = ["s3:ListBucket"]
+      Resource = [aws_s3_bucket.lake.arn]
+    }, {
+      Effect = "Allow"
+      Action = ["s3:GetObject"]
+      Resource = ["${aws_s3_bucket.lake.arn}/raw/*"]
+    }]
+  })
+}
+
+resource "aws_glue_crawler" "raw_events" {
+  name          = "${var.name_prefix}-raw-events"
+  role          = aws_iam_role.glue_crawler.arn
+  database_name = aws_glue_catalog_database.enterprise.name
+  table_prefix  = "raw_"
+  s3_target {
+    path = "s3://${aws_s3_bucket.lake.bucket}/raw/"
+  }
+  schema_change_policy {
+    delete_behavior = "LOG"
+    update_behavior = "UPDATE_IN_DATABASE"
+  }
+  depends_on = [aws_iam_role_policy_attachment.glue_service, aws_iam_role_policy.lake_read]
+}
