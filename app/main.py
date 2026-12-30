@@ -1,9 +1,39 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
 from app.config import settings
 from app.connectors.registry import build_connectors
+from app.storage.postgres import PostgresStore
+from app.graph.neo4j_store import Neo4jStore
+from app.retrieval.opensearch_store import OpenSearchStore
+from app.ingestion.service import IngestionService
+from app.context.service import ContextService
 
-app = FastAPI(title="Enterprise Intelligence Platform", version="0.1.0")
 connectors = build_connectors()
+postgres = PostgresStore(settings.database_url)
+graph = Neo4jStore(settings.neo4j_uri, settings.neo4j_user, settings.neo4j_password)
+search = OpenSearchStore(settings.opensearch_host, settings.opensearch_port,
+                         settings.opensearch_user, settings.opensearch_password)
+ingestion = IngestionService(postgres, graph, search)
+context = ContextService(search)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await postgres.initialize()
+    await graph.initialize()
+    await search.initialize()
+    yield
+    await postgres.close()
+    await graph.close()
+
+app = FastAPI(title="Enterprise Intelligence Platform", version="0.2.0", lifespan=lifespan)
+
+class ContextRequest(BaseModel):
+    tenant_id: str = settings.tenant_id
+    user_id: str
+    group_ids: list[str] = Field(default_factory=list)
+    question: str
+    limit: int = Field(default=8, ge=1, le=25)
 
 @app.get("/health")
 async def health():
@@ -25,8 +55,15 @@ async def sync_connector(name: str):
     if connector is None:
         raise HTTPException(status_code=404, detail="Connector not configured")
     try:
-        records, cursor = await connector.fetch_records()
-        return {"connector":name,"records_fetched":len(records),"next_cursor":cursor,
-                "records":[record.model_dump(mode="json") for record in records]}
+        return await ingestion.sync(connector, settings.tenant_id)
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Connector sync failed: {exc}") from exc
+
+@app.post("/context/search")
+async def search_context(request: ContextRequest):
+    try:
+        hits = await context.retrieve(request.tenant_id, request.user_id,
+                                      request.group_ids, request.question, request.limit)
+        return {"results":hits,"count":len(hits)}
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Context retrieval failed: {exc}") from exc
