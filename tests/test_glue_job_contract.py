@@ -26,3 +26,6 @@ def test_incremental_mode_is_bounded_and_replayable():
     assert 'spark.sql.sources.partitionOverwriteMode", "dynamic"' in script
     assert 'batch_id={args.batch_id}' in script
     assert 'date.fromisoformat' in script
+    assert 'spark.read.parquet(args.output_path)' in script
+    assert 'unionByName(silver, allowMissingColumns=True)' in script
+    assert 'dropDuplicates(["event_id"])' in script
