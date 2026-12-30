@@ -73,7 +73,8 @@ resource "aws_iam_role_policy" "lake_read" {
     }, {
       Effect = "Allow"
       Action = ["s3:GetObject"]
-      Resource = ["${aws_s3_bucket.lake.arn}/raw/*"]
+      Resource = ["${aws_s3_bucket.lake.arn}/raw/*",
+        "${aws_s3_bucket.lake.arn}/silver/*"]
     }]
   })
 }
