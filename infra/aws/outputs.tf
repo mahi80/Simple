@@ -18,3 +18,11 @@ output "msk_bootstrap_brokers_sasl_iam" {
 output "msk_client_policy_arn" {
   value = var.enable_msk_serverless ? aws_iam_policy.msk_client[0].arn : null
 }
+
+output "glue_silver_job_name" {
+  value = aws_glue_job.raw_to_silver.name
+}
+
+output "glue_silver_crawler_name" {
+  value = aws_glue_crawler.silver_events.name
+}
