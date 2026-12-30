@@ -11,8 +11,12 @@ A production-oriented reference implementation for enterprise context engineerin
 - Neo4j provenance graph projection.
 - OpenSearch indexing and tenant/ACL-filtered text retrieval.
 - LangGraph retrieval-and-answer workflow with optional OpenAI model generation; deterministic grounded fallback works without an API key.
+- Versioned Kafka event envelope, idempotent Kafka producer and at-least-once consumer contract.
+- Local Redpanda Kafka-compatible broker and MinIO S3-compatible data lake in Docker Compose.
+- S3 raw-zone JSONL writer and AWS Glue Crawler control-plane wrapper.
+- Terraform for private/versioned S3 bucket, Glue Catalog database, least-privilege crawler role and raw-zone crawler.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
-- Docker Compose stack and GitHub Actions CI.
+- GitHub Actions CI.
 
 ## Quick start
 
@@ -21,7 +25,13 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`.
+Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`.
+
+## Streaming and AWS data lake
+
+See [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md) for the Kafka event contract, local Redpanda/MinIO setup, S3 partition layout, Glue Crawler behavior and Terraform deployment.
+
+**Scope note:** Kafka and S3/Glue components are implemented as reusable modules, but the existing connector sync endpoint is not yet wired to publish every ingested record to Kafka or automatically land every batch in S3. Redpanda and MinIO are local emulators, not AWS MSK or S3. Glue Crawler discovers schema metadata; Glue ETL/Spark jobs and curated Silver/Gold transformations remain subsequent work.
 
 ## Live connectors
 
@@ -33,4 +43,4 @@ Set `OPENAI_API_KEY` and `OPENAI_MODEL` to enable model-backed grounded answers.
 
 ## Scope and hardening
 
-This is an evolving reference implementation, not a certified production service. Source-native ACL extraction, OAuth token acquisition/refresh, connector delta subscriptions, graph entity resolution, vector embeddings, durable outbox projection, advanced retry policies, audit-grade identity and production secret management remain explicit hardening tasks. Docker Compose credentials and disabled OpenSearch security are local-development settings only.
+This is an evolving reference implementation, not a certified production service. Source-native ACL extraction, OAuth token acquisition/refresh, connector delta subscriptions, graph entity resolution, vector embeddings, durable outbox projection, advanced retry policies, audit-grade identity and production secret management remain explicit hardening tasks. AWS MSK provisioning, Glue ETL jobs, Lake Formation governance and automated end-to-end streaming orchestration are not yet implemented. Docker Compose credentials and disabled OpenSearch security are local-development settings only.
