@@ -71,8 +71,8 @@ resource "aws_iam_role_policy" "lake_read" {
       Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
       Resource = [aws_s3_bucket.lake.arn]
       }, {
-      Effect   = "Allow"
-      Action   = ["s3:GetObject"]
+      Effect = "Allow"
+      Action = ["s3:GetObject"]
       Resource = [
         "${aws_s3_bucket.lake.arn}/raw/*",
         "${aws_s3_bucket.lake.arn}/silver/*",
@@ -137,8 +137,8 @@ resource "aws_iam_policy" "msk_client" {
       Action   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
       Resource = [aws_msk_serverless_cluster.events[0].arn]
       }, {
-      Effect   = "Allow"
-      Action   = [
+      Effect = "Allow"
+      Action = [
         "kafka-cluster:DescribeTopic",
         "kafka-cluster:CreateTopic",
         "kafka-cluster:WriteData",
@@ -148,8 +148,8 @@ resource "aws_iam_policy" "msk_client" {
         "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*",
       ]
       }, {
-      Effect   = "Allow"
-      Action   = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
+      Effect = "Allow"
+      Action = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
       Resource = [
         "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":group/")}/*",
       ]
