@@ -49,7 +49,7 @@ docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local
   --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
   /home/hadoop/workspace/jobs/glue/transform_raw_to_silver.py \
   --input-path s3a://enterprise-lake/raw/ \
-  --output-path s3a://enterprise-lake/silver/enterprise_records/ \\
+  --output-path s3a://enterprise-lake/silver/enterprise_records/ \
   --quarantine-path s3a://enterprise-lake/quarantine/raw_to_silver/
 ```
 
@@ -67,7 +67,7 @@ docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local
   --conf spark.hadoop.fs.s3a.aws.credentials.provider=org.apache.hadoop.fs.s3a.SimpleAWSCredentialsProvider \
   /home/hadoop/workspace/jobs/glue/transform_silver_to_gold.py \
   --input-path s3a://enterprise-lake/silver/enterprise_records/ \
-  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \\
+  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \
   --quarantine-path s3a://enterprise-lake/quarantine/silver_to_gold/
 ```
 
