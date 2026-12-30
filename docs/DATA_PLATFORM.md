@@ -62,7 +62,7 @@ The raw writer stores newline-delimited event JSON under:
 raw/tenant_id=<tenant>/year=YYYY/month=MM/day=DD/<timestamp>-<event-id>.jsonl
 ```
 
-The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, raw/Silver crawlers, an IAM-scoped Glue 6.0 ETL job, and a least-privilege IAM policy for the application to write only to the raw zone. It uploads the same `jobs/glue/transform_raw_to_silver.py` script used by local Glue tests. The crawler scans raw data and registers discovered schema metadata; it does not run the Spark transformation.
+The Terraform in `infra/aws` provisions a private, versioned S3 bucket, Glue database, raw/Silver/Gold crawlers, IAM-scoped Glue 6.0 ETL jobs, and a least-privilege IAM policy for the application to write only to the raw zone. It uploads the same `jobs/glue/transform_raw_to_silver.py` and `jobs/glue/transform_silver_to_gold.py` scripts used by local Glue tests. Crawlers discover schema metadata; they do not run the Spark transformations.
 
 For real AWS deployment:
 
@@ -90,3 +90,8 @@ Use an approved AWS identity, remote state with locking and an environment-speci
 - AWS Emulator state is in-memory and is lost when its process stops.
 - MinIO credentials and disabled OpenSearch security are local-development settings only.
 - The pipeline is at-least-once. A failure between Kafka publication and S3 landing can cause Kafka events to be republished; consumers must deduplicate using `event_id`.
+
+
+## Silver to Gold aggregation
+
+The Gold job reads the Silver Parquet dataset, validates the fields required for aggregation, deduplicates by `event_id`, and groups by tenant, event date, source and event type. It publishes `event_count` and `distinct_record_count` to `gold/daily_event_metrics/`, partitioned by tenant and event date. This is a tenant-scoped operational summary, not a business KPI model: domain-specific measures and definitions still need to be agreed with data owners. Both Glue jobs currently use overwrite mode and are intended for full-prefix rebuilds, not incremental partition updates. Run Silver successfully before Gold.
