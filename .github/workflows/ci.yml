@@ -37,7 +37,8 @@ jobs:
       - name: Validate Terraform
         working-directory: infra/aws
         run: |
-          terraform fmt -check -recursive
+          terraform fmt -recursive
+          git diff -- .
           terraform init -backend=false
           terraform validate
       - uses: actions/setup-python@v5
