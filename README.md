@@ -2,43 +2,29 @@
 
 A production-oriented reference implementation for enterprise context engineering and agentic workflows, aligned to the Simpplr Magnus Architect role.
 
-## Goals
+## Current capabilities
 
-Build a working local platform with realistic synthetic enterprise data and real connector implementations that can be enabled with credentials:
-- Microsoft Graph: users, groups, SharePoint/OneDrive content
-- Jira Cloud REST API: projects and issues
-- Salesforce REST API: accounts, contacts and opportunities
-- Workday: adapter boundary for tenant-specific Workday APIs; mock mode works without credentials
+- Connector contract with mock data and live API adapters for Microsoft Graph, Jira Cloud, Salesforce and a tenant-configured Workday endpoint.
+- Normalized enterprise records with source provenance and tenant/user/group ACL metadata.
+- PostgreSQL persistence and durable connector cursors.
+- Neo4j provenance graph projection.
+- OpenSearch indexing and tenant/ACL-filtered hybrid text retrieval.
+- FastAPI endpoints for connector health, ingestion and context search.
+- Docker Compose environment for PostgreSQL, Neo4j and OpenSearch.
 
-## Architecture
+## Quick start
 
-Connectors -> normalized records -> ingestion/outbox -> PostgreSQL -> Neo4j knowledge graph + OpenSearch retrieval -> permission-aware context service -> LangGraph agent/MCP tools -> FastAPI.
+```bash
+cp .env.example .env
+docker compose up --build
+```
 
-Mock mode is the default. Real connectors use environment-based credentials and never require credentials to run the demo.
+Then open http://localhost:8000/docs. Trigger `POST /connectors/mock/sync` and search with `POST /context/search`.
 
-## Engineering principles
+## Live connectors
 
-- Tenant and source permissions are enforced before context reaches the model.
-- Connector sync is incremental, idempotent, observable and restartable.
-- Source IDs and provenance are retained through normalization, graph and retrieval.
-- Deletes and permission changes propagate to derived stores.
-- External actions require typed tool contracts and approval where appropriate.
-- Synthetic data is clearly marked and never mixed silently with live tenant data.
+Set `CONNECTOR_MODE=live` and populate the credentials for the sources you want to enable. Incomplete integrations are skipped rather than preventing startup. Workday endpoints and response mapping are tenant-specific. Use least-privilege credentials and never commit secrets.
 
-## Initial delivery phases
+## Important scope
 
-1. Connector contracts, normalized models and realistic mock dataset.
-2. Real Microsoft Graph and Jira connectors; Salesforce and Workday adapters.
-3. PostgreSQL persistence, sync checkpoints and audit events.
-4. Neo4j graph projection, entity resolution and permission-aware traversal.
-5. OpenSearch hybrid retrieval and GraphRAG context assembly.
-6. LangGraph agent, MCP tools, approvals, checkpointing and evaluation.
-7. Tests, observability, Docker Compose and AWS deployment documentation.
-
-## Local development
-
-See `docs/DEVELOPMENT.md` as implementation lands. Start with `cp .env.example .env` and `docker compose up --build`.
-
-## Security
-
-Never commit credentials. Use least-privilege OAuth scopes, tenant-scoped credentials, secret stores in production, and synthetic data for demos.
+This is an evolving reference implementation, not a certified production service. OAuth token acquisition/refresh, source-native ACL synchronization, delta subscriptions, durable outbox projection, retries, audit-grade identity, and production secret management remain explicit hardening tasks. Do not expose the local Docker services to the public internet.
