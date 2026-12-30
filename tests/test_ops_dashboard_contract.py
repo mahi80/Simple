@@ -24,7 +24,7 @@ def test_dashboard_uses_server_side_token_proxy():
 
 def test_dashboard_does_not_fabricate_unavailable_etl_metrics():
     page = Path("dashboard/app/page.tsx").read_text()
-    assert "S3 / MinIO object metrics not yet exposed" in page
+    assert "S3 / MinIO connectivity is checked above" in page
     assert "Not measured" in page
     assert "Raw object and partition counts remain unmeasured" in page
 
