@@ -14,7 +14,7 @@ docker compose up --build
 - MinIO console: `http://localhost:9001` (local-only credentials from `.env.example`).
 - S3 endpoint inside Compose: `http://minio:9000`.
 
-Connector sync persists normalized records to PostgreSQL, projects them to Neo4j/OpenSearch, publishes versioned events to Kafka and writes each page to the S3 raw zone. The connector checkpoint advances only after all configured sinks succeed. Event IDs are deterministic for a record version, enabling downstream deduplication. Kafka delivery is at-least-once, not exactly-once.
+Connector sync persists normalized records to PostgreSQL and, in the same transaction, records Kafka publication intent in a PostgreSQL outbox. The dispatcher publishes pending outbox events to Kafka and marks them published only after broker acknowledgement. Graph, search and S3 projections then run, and the connector checkpoint advances only after all configured sinks succeed. Event IDs are deterministic for a record version, enabling downstream deduplication. Kafka delivery remains at-least-once, not exactly-once: a crash after broker acknowledgement but before the outbox status update can cause a duplicate, so consumers must deduplicate by event_id.
 
 ## AWS Emulator (official AWS API emulator)
 
@@ -112,3 +112,10 @@ Use an approved AWS identity, remote state with locking and an environment-speci
 ## Silver to Gold aggregation
 
 The Gold job reads the Silver Parquet dataset, validates the fields required for aggregation, deduplicates by `event_id`, and groups by tenant, event date, source and event type. It publishes `event_count` and `distinct_record_count` to `gold/daily_event_metrics/`, partitioned by tenant and event date. This is a tenant-scoped operational summary, not a business KPI model: domain-specific measures and definitions still need to be agreed with data owners. Both Glue jobs currently use overwrite mode and are intended for full-prefix rebuilds, not incremental partition updates. Run Silver successfully before Gold.
+
+
+## Transactional event outbox
+
+The API writes each normalized record and its corresponding outbox event in one PostgreSQL transaction. This closes the failure window where the database commit succeeds but the process crashes before attempting Kafka publication. Pending events are retried on the next connector sync; publication failures leave the outbox row pending and record the last error and attempt count. The dispatcher marks an event published only after Kafka acknowledges it.
+
+The outbox is an at-least-once delivery mechanism, not an exactly-once guarantee. A process crash between Kafka acknowledgement and the PostgreSQL published-status update can produce a duplicate. Consumers must use the stable event_id for idempotency. The current dispatcher is a single-process polling implementation; multiple concurrent API workers can publish the same pending event because row claiming/leases have not yet been implemented. Published rows are retained for audit/recovery and currently have no automated retention policy. S3 landing and Neo4j/OpenSearch projections are still separate sinks rather than part of the PostgreSQL transaction.
