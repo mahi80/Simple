@@ -1,4 +1,4 @@
-"""Build tenant-scoped daily Gold aggregates from validated Silver event Parquet."""
+"""Build tenant-scoped daily Gold aggregates and quarantine invalid Silver rows."""
 
 from __future__ import annotations
 
@@ -15,6 +15,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-path", required=True, help="Silver Parquet input path")
     parser.add_argument("--output-path", required=True, help="Gold Parquet output path")
+    parser.add_argument(
+        "--quarantine-path", required=True, help="Invalid Silver row JSON output path"
+    )
     parser.add_argument("--job-name", default="enterprise-silver-to-gold")
     return parser.parse_args(argv)
 
@@ -32,7 +35,7 @@ def main(argv: list[str] | None = None) -> None:
     if missing:
         raise ValueError(f"Silver input is missing required columns: {missing}")
 
-    invalid = silver.filter(
+    invalid_condition = (
         F.col("event_id").isNull()
         | F.col("tenant_id").isNull()
         | F.col("event_date").isNull()
@@ -40,11 +43,27 @@ def main(argv: list[str] | None = None) -> None:
         | F.col("source").isNull()
         | F.col("event_type").isNull()
     )
-    if invalid.limit(1).count():
-        raise ValueError("Silver input contains null fields required for Gold aggregation")
+    invalid = silver.filter(invalid_condition).withColumn(
+        "quarantine_reason",
+        F.when(F.col("event_id").isNull(), F.lit("missing_event_id"))
+        .when(F.col("tenant_id").isNull(), F.lit("missing_tenant_id"))
+        .when(F.col("event_date").isNull(), F.lit("missing_event_date"))
+        .when(F.col("record_id").isNull(), F.lit("missing_record_id"))
+        .when(F.col("source").isNull(), F.lit("missing_source"))
+        .otherwise(F.lit("missing_event_type")),
+    )
+    valid = silver.filter(~invalid_condition)
+    quarantine_count = invalid.count()
+    valid_count = valid.count()
 
+    # Full-prefix rebuild semantics: replace both derived Gold and quarantine outputs.
+    (
+        invalid.write.mode("overwrite")
+        .partitionBy("quarantine_reason")
+        .json(args.quarantine_path)
+    )
     gold = (
-        silver.dropDuplicates(["event_id"])
+        valid.dropDuplicates(["event_id"])
         .groupBy("tenant_id", "event_date", "source", "event_type")
         .agg(
             F.count(F.lit(1)).alias("event_count"),
@@ -57,6 +76,10 @@ def main(argv: list[str] | None = None) -> None:
         .format("parquet")
         .partitionBy("tenant_id", "event_date")
         .save(args.output_path)
+    )
+    print(
+        f"Silver-to-Gold complete: valid_input_rows={valid_count}, "
+        f"quarantined_rows={quarantine_count}"
     )
     job.commit()
 
