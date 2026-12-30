@@ -1,10 +1,13 @@
 import asyncio
+import logging
 
 from app.connectors.base import Connector
 from app.data_lake.s3 import S3LakeWriter
 from app.storage.postgres import PostgresStore
 from app.streaming.events import RecordEvent
 from app.streaming.kafka import KafkaPublisher
+
+logger = logging.getLogger(__name__)
 
 
 class IngestionService:
@@ -39,6 +42,17 @@ class IngestionService:
                 published += 1
             if len(pending) < limit:
                 return published
+
+    async def run_outbox_worker(self, poll_interval: float = 5.0):
+        """Continuously retry durable events, including after the originating sync has ended."""
+        if self.publisher is None:
+            return
+        while True:
+            try:
+                await self._dispatch_outbox()
+            except Exception:  # noqa: BLE001 - keep the worker alive after transient broker/database errors
+                logger.exception("Outbox dispatch failed; pending events will be retried")
+            await asyncio.sleep(poll_interval)
 
     async def sync(self, connector: Connector, tenant_id: str, page_limit: int = 20):
         kafka_published = await self._dispatch_outbox()
