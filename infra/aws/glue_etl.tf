@@ -98,6 +98,7 @@ resource "aws_glue_job" "raw_to_silver" {
     "--enable-continuous-cloudwatch-log" = "true"
     "--input-path"                       = "s3://${aws_s3_bucket.lake.bucket}/raw/"
     "--output-path"                      = "s3://${aws_s3_bucket.lake.bucket}/silver/enterprise_records/"
+    "--quarantine-path"                  = "s3://${aws_s3_bucket.lake.bucket}/quarantine/raw_to_silver/"
   }
 
   execution_property {
@@ -154,6 +155,7 @@ resource "aws_glue_job" "silver_to_gold" {
     "--enable-continuous-cloudwatch-log" = "true"
     "--input-path"                       = "s3://${aws_s3_bucket.lake.bucket}/silver/enterprise_records/"
     "--output-path"                      = "s3://${aws_s3_bucket.lake.bucket}/gold/daily_event_metrics/"
+    "--quarantine-path"                  = "s3://${aws_s3_bucket.lake.bucket}/quarantine/silver_to_gold/"
   }
 
   execution_property {
