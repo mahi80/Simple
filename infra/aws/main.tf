@@ -73,8 +73,11 @@ resource "aws_iam_role_policy" "lake_read" {
     }, {
       Effect = "Allow"
       Action = ["s3:GetObject"]
-      Resource = ["${aws_s3_bucket.lake.arn}/raw/*",
-        "${aws_s3_bucket.lake.arn}/silver/*", "${aws_s3_bucket.lake.arn}/gold/*"]
+      Resource = [
+        "${aws_s3_bucket.lake.arn}/raw/*",
+        "${aws_s3_bucket.lake.arn}/silver/*",
+        "${aws_s3_bucket.lake.arn}/gold/*",
+      ]
     }]
   })
 }
@@ -84,14 +87,17 @@ resource "aws_glue_crawler" "raw_events" {
   role          = aws_iam_role.glue_crawler.arn
   database_name = aws_glue_catalog_database.enterprise.name
   table_prefix  = "raw_"
-  schedule      = var.glue_crawler_schedule != "" ? var.glue_crawler_schedule : null
+  schedule = var.glue_crawler_schedule != "" ? var.glue_crawler_schedule : null
+
   s3_target {
     path = "s3://${aws_s3_bucket.lake.bucket}/raw/"
   }
+
   schema_change_policy {
     delete_behavior = "LOG"
     update_behavior = "UPDATE_IN_DATABASE"
   }
+
   depends_on = [aws_iam_role_policy_attachment.glue_service, aws_iam_role_policy.lake_read]
 }
 
@@ -138,11 +144,15 @@ resource "aws_iam_policy" "msk_client" {
         "kafka-cluster:WriteData",
         "kafka-cluster:ReadData"
       ]
-      Resource = ["${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*"]
+      Resource = [
+        "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*",
+      ]
     }, {
       Effect = "Allow"
       Action = ["kafka-cluster:DescribeGroup", "kafka-cluster:AlterGroup"]
-      Resource = ["${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":group/")}/*"]
+      Resource = [
+        "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":group/")}/*",
+      ]
     }]
   })
 }
