@@ -9,3 +9,12 @@ output "glue_database" {
 output "glue_crawler_name" {
   value = aws_glue_crawler.raw_events.name
 }
+
+output "msk_bootstrap_brokers_sasl_iam" {
+  value     = var.enable_msk_serverless ? aws_msk_serverless_cluster.events[0].bootstrap_brokers_sasl_iam : null
+  sensitive = true
+}
+
+output "msk_client_policy_arn" {
+  value = var.enable_msk_serverless ? aws_iam_policy.msk_client[0].arn : null
+}
