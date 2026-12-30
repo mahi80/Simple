@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import Awaitable, Callable
 
@@ -39,8 +40,12 @@ async def consume_events(
     topic: str,
     group_id: str,
     handler: Callable[[RecordEvent], Awaitable[None]],
+    dead_letter_topic: str | None = None,
+    max_attempts: int = 3,
 ):
-    """Run an at-least-once consumer; handlers must be idempotent by event_id/record_id."""
+    """Consume at-least-once; commit after success or durable DLQ publication."""
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be at least one")
     consumer = AIOKafkaConsumer(
         topic,
         bootstrap_servers=bootstrap_servers,
@@ -48,12 +53,39 @@ async def consume_events(
         enable_auto_commit=False,
         auto_offset_reset="earliest",
     )
+    dlq = (
+        AIOKafkaProducer(bootstrap_servers=bootstrap_servers, acks="all")
+        if dead_letter_topic
+        else None
+    )
     await consumer.start()
+    if dlq:
+        await dlq.start()
     try:
         async for message in consumer:
             payload = json.loads(message.value)
             event = RecordEvent.model_validate(payload)
-            await handler(event)
+            last_error = None
+            for attempt in range(max_attempts):
+                try:
+                    await handler(event)
+                    last_error = None
+                    break
+                except Exception as exc:
+                    last_error = exc
+                    if attempt + 1 < max_attempts:
+                        await asyncio.sleep(min(2**attempt, 10))
+            if last_error is not None:
+                if dlq is None:
+                    raise last_error
+                await dlq.send_and_wait(
+                    dead_letter_topic,
+                    value=message.value,
+                    key=message.key,
+                    headers=[("failure", str(last_error).encode("utf-8")[:1000])],
+                )
             await consumer.commit()
     finally:
+        if dlq:
+            await dlq.stop()
         await consumer.stop()
