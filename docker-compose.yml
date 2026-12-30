@@ -27,7 +27,7 @@ services:
     volumes:
       - ./jobs:/home/hadoop/workspace/jobs:ro
     depends_on:
-      minio: { condition: service_started }
+      minio-init: { condition: service_completed_successfully }
   api:
     build: .
     env_file: .env
