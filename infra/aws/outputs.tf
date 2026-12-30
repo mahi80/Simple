@@ -30,3 +30,11 @@ output "glue_silver_crawler_name" {
 output "lake_ingest_policy_arn" {
   value = aws_iam_policy.lake_ingest.arn
 }
+
+output "glue_gold_job_name" {
+  value = aws_glue_job.silver_to_gold.name
+}
+
+output "glue_gold_crawler_name" {
+  value = aws_glue_crawler.gold_metrics.name
+}
