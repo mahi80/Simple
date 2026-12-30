@@ -36,7 +36,7 @@ resource "aws_iam_role_policy" "glue_etl_lake_access" {
       },
       {
         Effect = "Allow"
-        Action = ["s3:ListBucket"]
+        Action = ["s3:ListBucket", "s3:ListBucketMultipartUploads"]
         Resource = [aws_s3_bucket.lake.arn]
         Condition = {
           StringLike = {
