@@ -27,3 +27,13 @@ def test_dashboard_does_not_fabricate_unavailable_etl_metrics():
     assert "Telemetry pending" in page
     assert "not yet connected" in page
     assert "Not measured" in page
+
+
+
+def test_glue_monitor_is_read_only_and_exposes_recent_runs():
+    monitor = Path("app/monitoring/aws_glue.py").read_text()
+    main = Path("app/main.py").read_text()
+    assert 'client.get_job_runs(JobName=job_name, MaxResults=10)' in monitor
+    assert 'asyncio.to_thread(self._get_job_runs, job_name)' in monitor
+    assert '@app.get("/ops/glue", dependencies=[Depends(require_ops_token)])' in main
+    assert 'fetch("/api/ops/glue"' in Path("dashboard/app/page.tsx").read_text()
