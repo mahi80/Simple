@@ -17,7 +17,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for full and bounded incremental Raw-to-Silver / Silver-to-Gold ETL with invalid-row quarantine and replay-safe batch paths.
 - Terraform for a private/versioned S3 bucket, Glue Catalog database, raw/Silver/Gold crawlers, Glue 6.0 Raw-to-Silver and Silver-to-Gold ETL, and scoped workload IAM policies.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
-- Next.js operations dashboard with tenant-scoped PostgreSQL/outbox metrics, connector health, sync checkpoints and recent delivery errors.
+- Next.js operations dashboard with tenant-scoped PostgreSQL/outbox metrics, connector health, sync checkpoints, recent delivery errors and read-only PostgreSQL/Neo4j/OpenSearch dependency checks.
 - GitHub Actions CI.
 
 ## Quick start
@@ -31,7 +31,7 @@ Open http://localhost:3000 for the Next.js operations dashboard and http://local
 
 ## Operations dashboard
 
-The Next.js dashboard runs as the `dashboard` Compose service on port 3000 and polls read-only operations endpoints every 15 seconds. Set `OPS_API_TOKEN` in `.env` (the local example value is not suitable for production); the Next.js server proxies dashboard requests to FastAPI and keeps the token server-side. The API endpoints are `/ops/overview`, `/ops/connectors` and `/ops/glue`. Configure `GLUE_SILVER_JOB_NAME` and `GLUE_GOLD_JOB_NAME` plus read-only `glue:GetJobRuns` permissions to show recent AWS Glue run status. Current metrics include tenant-scoped record counts, outbox state/attempts, connector health, sync checkpoints and recent outbox errors. Glue job and S3 object/partition telemetry are explicitly marked unmeasured until job-run and object-store metrics are integrated. This console is read-only and is not a substitute for production SSO/RBAC.
+The Next.js dashboard runs as the `dashboard` Compose service on port 3000 and polls read-only operations endpoints every 15 seconds. Set `OPS_API_TOKEN` in `.env` (the local example value is not suitable for production); the Next.js server proxies dashboard requests to FastAPI and keeps the token server-side. The API endpoints are `/ops/overview`, `/ops/connectors`, `/ops/glue` and `/ops/dependencies`. Dependency checks run read-only health queries against PostgreSQL, Neo4j and OpenSearch independently, so one unavailable service does not suppress the others. Kafka broker health is not yet measured. Configure `GLUE_SILVER_JOB_NAME` and `GLUE_GOLD_JOB_NAME` plus read-only `glue:GetJobRuns` permissions to show recent AWS Glue run status. Current metrics include tenant-scoped record counts, outbox state/attempts, connector health, sync checkpoints and recent outbox errors. Glue job and S3 object/partition telemetry are explicitly marked unmeasured until job-run and object-store metrics are integrated. This console is read-only and is not a substitute for production SSO/RBAC.
 
 ## AWS coding-agent workflow
 
