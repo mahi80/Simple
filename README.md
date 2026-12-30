@@ -28,6 +28,10 @@ docker compose up --build
 
 Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`. Start the optional AWS development tools with `docker compose --profile aws-tools up -d aws-emulator` (builds AWS Emulator from AWS's published package) and use `docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local ...` for Glue ETL.
 
+## AWS coding-agent workflow
+
+AWS-facing engineering tasks must follow [AGENTS.md](AGENTS.md) and [docs/AWS_AGENT_WORKFLOW.md](docs/AWS_AGENT_WORKFLOW.md), which require the official AWS Agent Toolkit (`aws-core`) and the specialist analytics/agent skills where relevant. Live AWS changes remain approval-gated.
+
 ## Streaming and AWS data lake
 
 See [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md) for the Kafka event contract, local Redpanda/MinIO setup, S3 partition layout, Glue Crawler behavior and Terraform deployment.
