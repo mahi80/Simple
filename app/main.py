@@ -7,10 +7,12 @@ from app.agents.workflow import build_agent
 from app.config import settings
 from app.connectors.registry import build_connectors
 from app.context.service import ContextService
+from app.data_lake.s3 import S3LakeWriter
 from app.graph.neo4j_store import Neo4jStore
 from app.ingestion.service import IngestionService
 from app.retrieval.opensearch_store import OpenSearchStore
 from app.storage.postgres import PostgresStore
+from app.streaming.kafka import KafkaPublisher
 
 connectors = build_connectors()
 postgres = PostgresStore(settings.database_url)
@@ -21,7 +23,9 @@ search = OpenSearchStore(
     settings.opensearch_user,
     settings.opensearch_password,
 )
-ingestion = IngestionService(postgres, graph, search)
+publisher = KafkaPublisher(settings.kafka_bootstrap_servers, settings.kafka_topic_records)
+lake = S3LakeWriter(settings.s3_bucket, settings.s3_prefix_raw, settings.s3_endpoint_url)
+ingestion = IngestionService(postgres, graph, search, publisher, lake)
 context = ContextService(search)
 agent = build_agent(context)
 
@@ -31,7 +35,9 @@ async def lifespan(app: FastAPI):
     await postgres.initialize()
     await graph.initialize()
     await search.initialize()
+    await publisher.start()
     yield
+    await publisher.close()
     await postgres.close()
     await graph.close()
 
