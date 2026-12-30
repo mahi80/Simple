@@ -13,6 +13,7 @@ type Connector = { name?: string; status?: string; detail?: string; [key: string
 type GlueRun = { run_id: string; state: string; started_at: string | null; completed_at: string | null; execution_seconds: number | null; error_message: string | null };
 type GlueStage = { configured: boolean; job_name: string | null; error?: string; runs: GlueRun[] };
 type GlueStatus = { region: string; stages: { silver: GlueStage; gold: GlueStage } };
+type DependencyStatus = { checked_at: string; dependencies: Record<string, { status: string; detail: string }> };
 
 const number = (value?: number) => new Intl.NumberFormat().format(value ?? 0);
 const timestamp = (value?: string | null) => value ? new Date(value).toLocaleString() : "—";
@@ -28,26 +29,30 @@ export default function Dashboard() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [connectors, setConnectors] = useState<Connector[]>([]);
   const [glue, setGlue] = useState<GlueStatus | null>(null);
+  const [dependencies, setDependencies] = useState<DependencyStatus | null>(null);
   const [error, setError] = useState("");
   const [updated, setUpdated] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      const [overviewResponse, connectorResponse, glueResponse] = await Promise.all([
+      const [overviewResponse, connectorResponse, glueResponse, dependencyResponse] = await Promise.all([
         fetch("/api/ops/overview", { cache: "no-store" }),
         fetch("/api/ops/connectors", { cache: "no-store" }),
         fetch("/api/ops/glue", { cache: "no-store" }),
+        fetch("/api/ops/dependencies", { cache: "no-store" }),
       ]);
       if (!overviewResponse.ok) throw new Error((await overviewResponse.json()).detail ?? "Metrics request failed");
       if (!connectorResponse.ok) throw new Error((await connectorResponse.json()).detail ?? "Connector request failed");
       if (!glueResponse.ok) throw new Error((await glueResponse.json()).detail ?? "Glue telemetry request failed");
-      const [overviewData, connectorData, glueData] = await Promise.all([
-        overviewResponse.json(), connectorResponse.json(), glueResponse.json(),
+      if (!dependencyResponse.ok) throw new Error((await dependencyResponse.json()).detail ?? "Dependency telemetry request failed");
+      const [overviewData, connectorData, glueData, dependencyData] = await Promise.all([
+        overviewResponse.json(), connectorResponse.json(), glueResponse.json(), dependencyResponse.json(),
       ]);
       setOverview(overviewData);
       setConnectors(connectorData.connectors ?? []);
       setGlue(glueData);
+      setDependencies(dependencyData);
       setError("");
       setUpdated(new Date());
     } catch (err) {
@@ -83,6 +88,20 @@ export default function Dashboard() {
         <article className="metric-card"><span className="metric-label">Outbox pending</span><strong>{number(outbox?.pending)}</strong><small>Awaiting Kafka publication</small></article>
         <article className="metric-card"><span className="metric-label">In flight</span><strong>{number(outbox?.processing)}</strong><small>Currently leased by workers</small></article>
         <article className="metric-card"><span className="metric-label">Published events</span><strong>{number(outbox?.published)}</strong><small>Broker acknowledged</small></article>
+      </section>
+
+      <section className="panel dependency-panel">
+        <div className="panel-heading"><div><p className="eyebrow">FOUNDATION SERVICES</p><h2>Dependency health</h2></div><span className="count">Live connectivity checks</span></div>
+        <div className="dependency-grid">
+          {Object.entries(dependencies?.dependencies ?? {}).map(([name, item]) => (
+            <div className="dependency" key={name}>
+              <div><strong>{name}</strong><small>{item.detail}</small></div>
+              <span className={`pill ${statusTone(item.status)}`}>{item.status}</span>
+            </div>
+          ))}
+          {!dependencies && <p className="empty">Dependency checks are loading.</p>}
+        </div>
+        <p className="note">Checks execute read-only queries against PostgreSQL, Neo4j and OpenSearch. Kafka broker health is not yet measured here.</p>
       </section>
 
       <section className="grid-two">
