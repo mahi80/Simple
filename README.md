@@ -14,7 +14,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Versioned Kafka event envelope, transactional PostgreSQL outbox, idempotent Kafka producer and at-least-once consumer contract.
 - Local Redpanda Kafka-compatible broker and MinIO S3-compatible data lake in Docker Compose.
 - S3 raw-zone JSONL writer and AWS Glue Crawler control-plane wrapper.
-- Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for Raw-to-Silver and Silver-to-Gold ETL with invalid-row quarantine.
+- Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for full and bounded incremental Raw-to-Silver / Silver-to-Gold ETL with invalid-row quarantine and replay-safe batch paths.
 - Terraform for a private/versioned S3 bucket, Glue Catalog database, raw/Silver/Gold crawlers, Glue 6.0 Raw-to-Silver and Silver-to-Gold ETL, and scoped workload IAM policies.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
 - GitHub Actions CI.
