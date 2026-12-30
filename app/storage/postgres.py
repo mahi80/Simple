@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from sqlalchemy import DateTime, String, Text, JSON, Boolean, UniqueConstraint, select
+from sqlalchemy import DateTime, String, Text, JSON, Boolean, UniqueConstraint
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from app.models import EnterpriseRecord
@@ -43,7 +43,8 @@ class PostgresStore:
         async with self.sessions() as session:
             for record in records:
                 row = await session.get(StoredRecord, record.id)
-                values = record.model_dump(mode="json")
+                values = record.model_dump(mode="python")
+                values["permissions"] = record.permissions.model_dump()
                 if row is None:
                     session.add(StoredRecord(**values))
                 else:
