@@ -1,7 +1,7 @@
-"""Validate raw enterprise event JSONL and write deduplicated Silver Parquet.
+"""Validate raw enterprise event JSONL and write Silver Parquet plus quarantine.
 
 Run with the AWS Glue 6.0 local image or as an AWS Glue Spark job.
-Required arguments: --input-path and --output-path.
+Required arguments: --input-path, --output-path and --quarantine-path.
 """
 
 from __future__ import annotations
@@ -19,6 +19,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-path", required=True, help="Raw JSONL S3 or local path")
     parser.add_argument("--output-path", required=True, help="Silver Parquet S3 or local path")
+    parser.add_argument(
+        "--quarantine-path", required=True, help="Invalid raw event JSON output path"
+    )
     parser.add_argument("--job-name", default="enterprise-raw-to-silver")
     return parser.parse_args(argv)
 
@@ -37,32 +40,52 @@ def main(argv: list[str] | None = None) -> None:
     if missing:
         raise ValueError(f"Raw event input is missing required columns: {missing}")
 
-    invalid = raw.filter(
+    parsed = raw.withColumn("_parsed_occurred_at", F.to_timestamp("occurred_at"))
+    invalid_condition = (
         F.col("event_id").isNull()
         | F.col("tenant_id").isNull()
         | F.col("record_id").isNull()
         | F.col("occurred_at").isNull()
         | F.col("schema_version").isNull()
         | (F.col("schema_version") != 1)
+        | F.col("_parsed_occurred_at").isNull()
     )
-    invalid_count = invalid.limit(1).count()
-    if invalid_count:
-        raise ValueError("Raw event input contains null required fields or unsupported schema versions")
+    invalid = parsed.filter(invalid_condition).withColumn(
+        "quarantine_reason",
+        F.when(F.col("event_id").isNull(), F.lit("missing_event_id"))
+        .when(F.col("tenant_id").isNull(), F.lit("missing_tenant_id"))
+        .when(F.col("record_id").isNull(), F.lit("missing_record_id"))
+        .when(F.col("occurred_at").isNull(), F.lit("missing_occurred_at"))
+        .when(F.col("schema_version").isNull(), F.lit("missing_schema_version"))
+        .when(F.col("schema_version") != 1, F.lit("unsupported_schema_version"))
+        .otherwise(F.lit("invalid_occurred_at")),
+    ).drop("_parsed_occurred_at")
 
+    valid = parsed.filter(~invalid_condition).drop("_parsed_occurred_at")
+    quarantine_count = invalid.count()
+    valid_count = valid.count()
+
+    # Full-prefix rebuild semantics: replace both derived Silver and quarantine outputs.
+    (
+        invalid.write.mode("overwrite")
+        .partitionBy("quarantine_reason")
+        .json(args.quarantine_path)
+    )
     silver = (
-        raw.dropDuplicates(["event_id"])
+        valid.dropDuplicates(["event_id"])
         .withColumn("occurred_at", F.to_timestamp("occurred_at"))
         .withColumn("event_date", F.to_date("occurred_at"))
         .withColumn("processed_at", F.current_timestamp())
     )
-    if silver.filter(F.col("event_date").isNull()).limit(1).count():
-        raise ValueError("Raw event input contains an invalid occurred_at timestamp")
-
     (
         silver.write.mode("overwrite")
         .format("parquet")
         .partitionBy("tenant_id", "event_date")
         .save(args.output_path)
+    )
+    print(
+        f"Raw-to-Silver complete: valid_input_rows={valid_count}, "
+        f"quarantined_rows={quarantine_count}"
     )
     job.commit()
 
