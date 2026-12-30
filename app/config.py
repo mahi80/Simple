@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     opensearch_port: int = 9200
     opensearch_user: str = ""
     opensearch_password: str = ""
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4.1-mini"
     ms_graph_base_url: str = "https://graph.microsoft.com/v1.0"
     ms_graph_access_token: str = ""
     jira_base_url: str = ""
