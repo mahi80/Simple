@@ -19,9 +19,9 @@ resource "aws_iam_role" "glue_etl" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "glue.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -38,13 +38,13 @@ resource "aws_iam_role_policy" "glue_etl_lake_access" {
     Version = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-        Action = ["s3:GetBucketLocation"]
+        Effect   = "Allow"
+        Action   = ["s3:GetBucketLocation"]
         Resource = [aws_s3_bucket.lake.arn]
       },
       {
-        Effect = "Allow"
-        Action = ["s3:ListBucket", "s3:ListBucketMultipartUploads"]
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket", "s3:ListBucketMultipartUploads"]
         Resource = [aws_s3_bucket.lake.arn]
         Condition = {
           StringLike = {
