@@ -27,7 +27,7 @@ class IngestionService:
             return 0
         published = 0
         while True:
-            pending = await self.store.pending_outbox(limit=limit)
+            pending = await self.store.claim_outbox(limit=limit)
             for item in pending:
                 event = RecordEvent.model_validate(item["payload"])
                 try:
