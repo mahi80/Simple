@@ -142,7 +142,7 @@ resource "aws_iam_policy" "msk_client" {
         "kafka-cluster:DescribeTopic",
         "kafka-cluster:CreateTopic",
         "kafka-cluster:WriteData",
-        "kafka-cluster:ReadData"
+        "kafka-cluster:ReadData",
       ]
       Resource = [
         "${replace(aws_msk_serverless_cluster.events[0].arn, ":cluster/", ":topic/")}/*",
