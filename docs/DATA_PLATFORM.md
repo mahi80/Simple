@@ -152,3 +152,10 @@ spark-submit jobs/glue/transform_silver_to_gold.py \
 ```
 
 This is bounded, caller-orchestrated incremental processing, not an automatic watermark scheduler: no durable manifest registry or checkpoint table currently allocates batches, prevents a caller from skipping a raw prefix, or coordinates concurrent writers. Keep Glue job concurrency at one per output dataset until a transactional commit/manifest protocol is implemented. The caller must ensure the batch prefix is complete and that late-arriving events are included in a later date-window run.
+
+
+## Next.js operations dashboard
+
+The read-only Next.js console runs at `http://localhost:3000` through Docker Compose. It polls the authenticated FastAPI `/ops/overview` and `/ops/connectors` endpoints every 15 seconds. The API token is sent only from the Next.js server-side route handlers to FastAPI; it is not embedded in browser JavaScript. Configure `OPS_API_TOKEN` in the local `.env` file and replace the sample value with a strong secret for any shared environment.
+
+The overview currently reports tenant-scoped PostgreSQL record totals, outbox status/attempt counters, recent recorded delivery errors and connector sync checkpoint timestamps. Connector health comes from each configured adapter's health method. The UI deliberately labels Raw S3 object counts, Glue job runs and Silver/Gold partition metrics as not measured: those telemetry integrations are not implemented yet. The dashboard does not expose operational write actions, retry controls or connector sync triggers. Authentication is a shared-token development guard, not production identity, SSO or role-based authorization.
