@@ -14,6 +14,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Versioned Kafka event envelope, idempotent Kafka producer and at-least-once consumer contract.
 - Local Redpanda Kafka-compatible broker and MinIO S3-compatible data lake in Docker Compose.
 - S3 raw-zone JSONL writer and AWS Glue Crawler control-plane wrapper.
+- Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for raw-to-Silver ETL.
 - Terraform for private/versioned S3 bucket, Glue Catalog database, least-privilege crawler role and raw-zone crawler.
 - FastAPI endpoints for connector health, ingestion, context search and agent questions.
 - GitHub Actions CI.
@@ -25,7 +26,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`.
+Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`. Redpanda is available at `localhost:19092`; MinIO console is at `http://localhost:9001`. Start the optional AWS development tools with `docker compose --profile aws-tools up -d aws-emulator` (builds AWS Emulator from AWS's published package) and use `docker compose --profile aws-tools run --rm --entrypoint spark-submit glue-local ...` for Glue ETL.
 
 ## Streaming and AWS data lake
 
