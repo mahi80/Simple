@@ -28,6 +28,15 @@ services:
       - ./jobs:/home/hadoop/workspace/jobs:ro
     depends_on:
       minio-init: { condition: service_completed_successfully }
+  dashboard:
+    build:
+      context: ./dashboard
+    environment:
+      API_INTERNAL_URL: http://api:8000
+      OPS_API_TOKEN: ${OPS_API_TOKEN:-}
+    ports: ["3000:3000"]
+    depends_on:
+      api: { condition: service_started }
   api:
     build: .
     env_file: .env
