@@ -13,3 +13,14 @@ def test_glue_gold_job_aggregates_and_quarantines_invalid_rows():
     assert '.partitionBy("tenant_id", "event_date")' in script
     assert '.partitionBy("quarantine_reason")' in script
     assert 'mode("overwrite")' in script
+
+ 
+def test_incremental_mode_is_bounded_and_replayable():
+    script = Path("jobs/glue/transform_silver_to_gold.py").read_text()
+    assert 'choices=["full", "incremental"]' in script
+    assert '"--start-date"' in script
+    assert '"--end-date"' in script
+    assert '"--batch-id"' in script
+    assert 'spark.sql.sources.partitionOverwriteMode", "dynamic"' in script
+    assert 'batch_id={args.batch_id}' in script
+    assert 'date.fromisoformat' in script
