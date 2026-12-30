@@ -11,7 +11,7 @@ A production-oriented reference implementation for enterprise context engineerin
 - Neo4j provenance graph projection.
 - OpenSearch indexing and tenant/ACL-filtered text retrieval.
 - LangGraph retrieval-and-answer workflow with optional OpenAI model generation; deterministic grounded fallback works without an API key.
-- Versioned Kafka event envelope, idempotent Kafka producer and at-least-once consumer contract.
+- Versioned Kafka event envelope, transactional PostgreSQL outbox, idempotent Kafka producer and at-least-once consumer contract.
 - Local Redpanda Kafka-compatible broker and MinIO S3-compatible data lake in Docker Compose.
 - S3 raw-zone JSONL writer and AWS Glue Crawler control-plane wrapper.
 - Optional official AWS Emulator container for local AWS API/SDK tests, plus AWS Glue 6.0 local Spark runtime for Raw-to-Silver and Silver-to-Gold ETL.
