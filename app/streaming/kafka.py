@@ -71,7 +71,7 @@ async def consume_events(
                     await handler(event)
                     last_error = None
                     break
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - retry arbitrary downstream handler failures
                     last_error = exc
                     if attempt + 1 < max_attempts:
                         await asyncio.sleep(min(2**attempt, 10))
