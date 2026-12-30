@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -36,8 +37,16 @@ async def lifespan(app: FastAPI):
     await graph.initialize()
     await search.initialize()
     await publisher.start()
-    yield
-    await publisher.close()
+    outbox_task = asyncio.create_task(ingestion.run_outbox_worker())
+    try:
+        yield
+    finally:
+        outbox_task.cancel()
+        try:
+            await outbox_task
+        except asyncio.CancelledError:
+            pass
+        await publisher.close()
     await postgres.close()
     await graph.close()
 
