@@ -12,7 +12,7 @@ def test_glue_job_exposes_raw_silver_and_quarantine_paths():
     assert 'mode("overwrite")' in script
     assert 'F.col("schema_version").isNull()' in script
     assert 'F.col("_parsed_occurred_at").isNull()' in script
-    assert '.partitionBy("tenant_id", "event_date")' in script
+    assert '.partitionBy(\n        "tenant_id", "event_date"\n    )' in script
     assert '.partitionBy("quarantine_reason")' in script
     assert 'unsupported_schema_version' in script
 
