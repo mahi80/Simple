@@ -35,3 +35,9 @@ variable "msk_security_group_ids" {
   type        = list(string)
   default     = []
 }
+
+variable "glue_crawler_schedule" {
+  description = "AWS Glue cron schedule; set an empty string to disable scheduled crawls."
+  type        = string
+  default     = "cron(0 */6 * * ? *)"
+}
