@@ -10,6 +10,9 @@ type Overview = {
   checkpoints: { connector: string; updated_at: string | null }[];
 };
 type Connector = { name?: string; status?: string; detail?: string; [key: string]: unknown };
+type GlueRun = { run_id: string; state: string; started_at: string | null; completed_at: string | null; execution_seconds: number | null; error_message: string | null };
+type GlueStage = { configured: boolean; job_name: string | null; error?: string; runs: GlueRun[] };
+type GlueStatus = { region: string; stages: { silver: GlueStage; gold: GlueStage } };
 
 const number = (value?: number) => new Intl.NumberFormat().format(value ?? 0);
 const timestamp = (value?: string | null) => value ? new Date(value).toLocaleString() : "—";
@@ -24,21 +27,27 @@ function statusTone(value?: string) {
 export default function Dashboard() {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [connectors, setConnectors] = useState<Connector[]>([]);
+  const [glue, setGlue] = useState<GlueStatus | null>(null);
   const [error, setError] = useState("");
   const [updated, setUpdated] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
-      const [overviewResponse, connectorResponse] = await Promise.all([
+      const [overviewResponse, connectorResponse, glueResponse] = await Promise.all([
         fetch("/api/ops/overview", { cache: "no-store" }),
         fetch("/api/ops/connectors", { cache: "no-store" }),
+        fetch("/api/ops/glue", { cache: "no-store" }),
       ]);
       if (!overviewResponse.ok) throw new Error((await overviewResponse.json()).detail ?? "Metrics request failed");
       if (!connectorResponse.ok) throw new Error((await connectorResponse.json()).detail ?? "Connector request failed");
-      const [overviewData, connectorData] = await Promise.all([overviewResponse.json(), connectorResponse.json()]);
+      if (!glueResponse.ok) throw new Error((await glueResponse.json()).detail ?? "Glue telemetry request failed");
+      const [overviewData, connectorData, glueData] = await Promise.all([
+        overviewResponse.json(), connectorResponse.json(), glueResponse.json(),
+      ]);
       setOverview(overviewData);
       setConnectors(connectorData.connectors ?? []);
+      setGlue(glueData);
       setError("");
       setUpdated(new Date());
     } catch (err) {
@@ -85,13 +94,17 @@ export default function Dashboard() {
           })}</div>}
         </article>
         <article className="panel">
-          <div className="panel-heading"><div><p className="eyebrow">PIPELINE</p><h2>Data lake stages</h2></div><span className="pill neutral">Telemetry pending</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">PIPELINE</p><h2>Data lake stages</h2></div><span className="pill neutral">AWS Glue · {glue?.region ?? "—"}</span></div>
           <div className="stage-list">
             <div className="stage"><span className="stage-index">01</span><div><strong>Raw landing</strong><small>S3 / MinIO object metrics not yet exposed</small></div><span className="stage-state">Not measured</span></div>
-            <div className="stage"><span className="stage-index">02</span><div><strong>Silver transformation</strong><small>Glue job run telemetry not yet connected</small></div><span className="stage-state">Not measured</span></div>
-            <div className="stage"><span className="stage-index">03</span><div><strong>Gold aggregation</strong><small>Glue job run telemetry not yet connected</small></div><span className="stage-state">Not measured</span></div>
+            {(["silver", "gold"] as const).map((key, index) => {
+              const item = glue?.stages[key];
+              const latest = item?.runs?.[0];
+              const state = !item?.configured ? "Not configured" : item.error ? "Unavailable" : latest?.state ?? "No runs";
+              return <div className="stage" key={key}><span className="stage-index">0{index + 2}</span><div><strong>{key === "silver" ? "Silver transformation" : "Gold aggregation"}</strong><small>{item?.job_name ?? "Set Glue job name to enable telemetry"}{latest?.execution_seconds != null ? ` · ${latest.execution_seconds}s` : ""}</small></div><span className={`pill ${statusTone(state)}`}>{state}</span></div>;
+            })}
           </div>
-          <p className="note">These stages are intentionally marked unmeasured until real job and object-store metrics are integrated.</p>
+          <p className="note">Glue run state is fetched from AWS when job names are configured. Raw object and partition counts remain unmeasured.</p>
         </article>
       </section>
 
