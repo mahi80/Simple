@@ -24,7 +24,7 @@ class SalesforceConnector(Connector):
             id=f"salesforce:account:{row['Id']}", source="salesforce", source_id=row["Id"],
             tenant_id=self.tenant_id, record_type="account", title=row.get("Name") or row["Id"],
             text=" ".join(filter(None,[row.get("Type"),row.get("Industry")])),
-            updated_at=datetime.fromisoformat(row["LastModifiedDate"].replace("Z","+00:00")) if row.get("LastModifiedDate") else datetime.now(timezone.utc),
+            updated_at=datetime.fromisoformat(row["LastModifiedDate"]) if row.get("LastModifiedDate") else datetime.now(timezone.utc),
             permissions=Permission(tenant_id=self.tenant_id),
             attributes={k:v for k,v in row.items() if k not in {"Id","Name"}})
             for row in data.get("records", [])]
