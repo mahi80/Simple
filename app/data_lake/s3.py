@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 import boto3
 
@@ -21,8 +22,8 @@ class S3LakeWriter:
         if not events:
             return None
         now = datetime.now(UTC)
-        tenant = events[0].tenant_id
-        if any(event.tenant_id != tenant for event in events):
+        tenant = quote(events[0].tenant_id, safe="-_.")
+        if any(event.tenant_id != events[0].tenant_id for event in events):
             raise ValueError("A lake object must contain records from exactly one tenant")
         key = (
             f"{self.prefix}/tenant_id={tenant}/year={now:%Y}/month={now:%m}/"
