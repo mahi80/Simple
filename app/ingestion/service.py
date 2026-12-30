@@ -26,17 +26,19 @@ class IngestionService:
         if self.publisher is None:
             return 0
         published = 0
-        pending = await self.store.pending_outbox(limit=limit)
-        for item in pending:
-            event = RecordEvent.model_validate(item["payload"])
-            try:
-                await self.publisher.publish(event)
-            except Exception as exc:
-                await self.store.mark_outbox_failed(item["event_id"], str(exc))
-                raise
-            await self.store.mark_outbox_published(item["event_id"])
-            published += 1
-        return published
+        while True:
+            pending = await self.store.pending_outbox(limit=limit)
+            for item in pending:
+                event = RecordEvent.model_validate(item["payload"])
+                try:
+                    await self.publisher.publish(event)
+                except Exception as exc:
+                    await self.store.mark_outbox_failed(item["event_id"], str(exc))
+                    raise
+                await self.store.mark_outbox_published(item["event_id"])
+                published += 1
+            if len(pending) < limit:
+                return published
 
     async def sync(self, connector: Connector, tenant_id: str, page_limit: int = 20):
         kafka_published = await self._dispatch_outbox()
