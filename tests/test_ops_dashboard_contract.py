@@ -51,4 +51,7 @@ def test_dependency_health_checks_are_authenticated_and_independent():
     assert 'timeout=5' in monitor
     assert 'fetch("/api/ops/dependencies"' in page
     assert 'process.env.OPS_API_TOKEN' in route
-    assert 'Kafka broker health is not yet measured here' in page
+    assert 'Kafka topic metadata' in page
+    assert 'S3-compatible bucket access' in page
+    assert 'partitions_for_topic(self.kafka_topic)' in monitor
+    assert 'head_bucket, Bucket=self.lake.bucket' in monitor
