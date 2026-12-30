@@ -102,6 +102,19 @@ def main(argv: list[str] | None = None) -> None:
         .withColumn("event_date", F.to_date("occurred_at"))
         .withColumn("processed_at", F.current_timestamp())
     )
+    if args.write_mode == "incremental":
+        # Dynamic overwrite replaces whole tenant/date partitions. Read and merge
+        # existing rows for the affected date window first, or unrelated records
+        # in those same partitions would be lost.
+        output_path = spark._jvm.org.apache.hadoop.fs.Path(args.output_path)
+        output_fs = output_path.getFileSystem(spark._jsc.hadoopConfiguration())
+        if output_fs.exists(output_path):
+            existing = spark.read.parquet(args.output_path).filter(
+                (F.col("event_date") >= F.to_date(F.lit(args.start_date)))
+                & (F.col("event_date") <= F.to_date(F.lit(args.end_date)))
+            )
+            silver = existing.unionByName(silver, allowMissingColumns=True)
+        silver = silver.dropDuplicates(["event_id"])
     silver.write.mode("overwrite").format("parquet").partitionBy(
         "tenant_id", "event_date"
     ).save(args.output_path)
