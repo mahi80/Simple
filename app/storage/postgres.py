@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, and_, or_, select
+from sqlalchemy import Boolean, DateTime, Integer, JSON, String, Text, UniqueConstraint, and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -168,6 +168,71 @@ class PostgresStore:
                 row.cursor = cursor
                 row.updated_at = datetime.now(timezone.utc)
             await session.commit()
+
+
+    async def get_ops_overview(self, tenant_id: str) -> dict:
+        """Return tenant-scoped operational counters for the read-only dashboard."""
+        async with self.sessions() as session:
+            records = await session.scalar(
+                select(func.count()).select_from(StoredRecord).where(
+                    StoredRecord.tenant_id == tenant_id
+                )
+            )
+            outbox_rows = await session.execute(
+                select(OutboxEvent.status, func.count())
+                .where(OutboxEvent.tenant_id == tenant_id)
+                .group_by(OutboxEvent.status)
+            )
+            outbox = {status: count for status, count in outbox_rows.all()}
+            attempts = await session.scalar(
+                select(func.coalesce(func.sum(OutboxEvent.attempts), 0)).where(
+                    OutboxEvent.tenant_id == tenant_id
+                )
+            )
+            errors = await session.execute(
+                select(
+                    OutboxEvent.event_id, OutboxEvent.topic, OutboxEvent.attempts,
+                    OutboxEvent.last_error, OutboxEvent.created_at,
+                )
+                .where(
+                    OutboxEvent.tenant_id == tenant_id,
+                    OutboxEvent.last_error.is_not(None),
+                )
+                .order_by(OutboxEvent.created_at.desc())
+                .limit(10)
+            )
+            checkpoints = await session.execute(
+                select(SyncCheckpoint.connector, SyncCheckpoint.updated_at)
+                .where(SyncCheckpoint.tenant_id == tenant_id)
+                .order_by(SyncCheckpoint.updated_at.desc())
+            )
+            return {
+                "tenant_id": tenant_id,
+                "records_total": int(records or 0),
+                "outbox": {
+                    "pending": int(outbox.get("pending", 0)),
+                    "processing": int(outbox.get("processing", 0)),
+                    "published": int(outbox.get("published", 0)),
+                    "total_attempts": int(attempts or 0),
+                },
+                "recent_errors": [
+                    {
+                        "event_id": row.event_id,
+                        "topic": row.topic,
+                        "attempts": row.attempts,
+                        "message": row.last_error,
+                        "created_at": row.created_at.isoformat() if row.created_at else None,
+                    }
+                    for row in errors.all()
+                ],
+                "checkpoints": [
+                    {
+                        "connector": row.connector,
+                        "updated_at": row.updated_at.isoformat() if row.updated_at else None,
+                    }
+                    for row in checkpoints.all()
+                ],
+            }
 
     async def close(self):
         await self.engine.dispose()
