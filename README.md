@@ -31,7 +31,7 @@ Open http://localhost:3000 for the Next.js operations dashboard and http://local
 
 ## Operations dashboard
 
-The Next.js dashboard runs as the `dashboard` Compose service on port 3000 and polls read-only operations endpoints every 15 seconds. Set `OPS_API_TOKEN` in `.env` (the local example value is not suitable for production); the Next.js server proxies dashboard requests to FastAPI and keeps the token server-side. The API endpoints are `/ops/overview` and `/ops/connectors`. Current metrics include tenant-scoped record counts, outbox state/attempts, connector health, sync checkpoints and recent outbox errors. Glue job and S3 object/partition telemetry are explicitly marked unmeasured until job-run and object-store metrics are integrated. This console is read-only and is not a substitute for production SSO/RBAC.
+The Next.js dashboard runs as the `dashboard` Compose service on port 3000 and polls read-only operations endpoints every 15 seconds. Set `OPS_API_TOKEN` in `.env` (the local example value is not suitable for production); the Next.js server proxies dashboard requests to FastAPI and keeps the token server-side. The API endpoints are `/ops/overview`, `/ops/connectors` and `/ops/glue`. Configure `GLUE_SILVER_JOB_NAME` and `GLUE_GOLD_JOB_NAME` plus read-only `glue:GetJobRuns` permissions to show recent AWS Glue run status. Current metrics include tenant-scoped record counts, outbox state/attempts, connector health, sync checkpoints and recent outbox errors. Glue job and S3 object/partition telemetry are explicitly marked unmeasured until job-run and object-store metrics are integrated. This console is read-only and is not a substitute for production SSO/RBAC.
 
 ## AWS coding-agent workflow
 
