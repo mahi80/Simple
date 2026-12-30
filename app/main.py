@@ -36,7 +36,14 @@ glue_monitor = GlueJobMonitor(
     settings.aws_region,
     {"silver": settings.glue_silver_job_name, "gold": settings.glue_gold_job_name},
 )
-dependency_monitor = DependencyMonitor(postgres, graph, search)
+dependency_monitor = DependencyMonitor(
+    postgres,
+    graph,
+    search,
+    lake,
+    settings.kafka_bootstrap_servers,
+    settings.kafka_topic_records,
+)
 
 
 @asynccontextmanager
