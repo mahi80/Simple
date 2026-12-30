@@ -31,7 +31,12 @@ resource "aws_iam_role_policy" "glue_etl_lake_access" {
     Statement = [
       {
         Effect = "Allow"
-        Action = ["s3:ListBucket", "s3:GetBucketLocation"]
+        Action = ["s3:GetBucketLocation"]
+        Resource = [aws_s3_bucket.lake.arn]
+      },
+      {
+        Effect = "Allow"
+        Action = ["s3:ListBucket"]
         Resource = [aws_s3_bucket.lake.arn]
         Condition = {
           StringLike = {
