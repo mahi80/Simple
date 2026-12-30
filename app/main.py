@@ -1,7 +1,8 @@
 import asyncio
 from contextlib import asynccontextmanager
+import secrets
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agents.workflow import build_agent
@@ -62,6 +63,30 @@ class ContextRequest(BaseModel):
     group_ids: list[str] = Field(default_factory=list)
     question: str
     limit: int = Field(default=8, ge=1, le=25)
+
+
+
+async def require_ops_token(x_ops_token: str | None = Header(default=None)):
+    if not settings.ops_api_token:
+        raise HTTPException(status_code=503, detail="Operations dashboard token is not configured")
+    if not x_ops_token or not secrets.compare_digest(x_ops_token, settings.ops_api_token):
+        raise HTTPException(status_code=401, detail="Invalid operations token")
+
+
+@app.get("/ops/overview", dependencies=[Depends(require_ops_token)])
+async def ops_overview():
+    return await postgres.get_ops_overview(settings.tenant_id)
+
+
+@app.get("/ops/connectors", dependencies=[Depends(require_ops_token)])
+async def ops_connectors():
+    results = []
+    for connector in connectors:
+        try:
+            results.append(await connector.health())
+        except Exception as exc:  # noqa: BLE001 - isolate connector health failures
+            results.append({"name": connector.name, "status": "error", "detail": str(exc)})
+    return {"connectors": results}
 
 
 @app.get("/health")
