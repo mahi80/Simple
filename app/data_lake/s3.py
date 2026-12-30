@@ -1,6 +1,4 @@
-import json
 from datetime import UTC, datetime
-from typing import Any
 from urllib.parse import quote
 
 import boto3
