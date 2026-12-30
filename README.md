@@ -4,13 +4,15 @@ A production-oriented reference implementation for enterprise context engineerin
 
 ## Current capabilities
 
-- Connector contract with mock data and live API adapters for Microsoft Graph, Jira Cloud, Salesforce and a tenant-configured Workday endpoint.
-- Normalized enterprise records with source provenance and tenant/user/group ACL metadata.
+- Mock enterprise dataset: 50 employees, 10 projects, 6 policy/runbook documents and 30 delivery issues.
+- Connector contract and live API adapters for Microsoft Graph, Jira Cloud, Salesforce and a tenant-configured Workday endpoint.
+- Normalized records with source provenance and tenant/user/group ACL metadata.
 - PostgreSQL persistence and durable connector cursors.
 - Neo4j provenance graph projection.
-- OpenSearch indexing and tenant/ACL-filtered hybrid text retrieval.
-- FastAPI endpoints for connector health, ingestion and context search.
-- Docker Compose environment for PostgreSQL, Neo4j and OpenSearch.
+- OpenSearch indexing and tenant/ACL-filtered text retrieval.
+- LangGraph retrieval-and-answer workflow with optional OpenAI model generation; deterministic grounded fallback works without an API key.
+- FastAPI endpoints for connector health, ingestion, context search and agent questions.
+- Docker Compose stack and GitHub Actions CI.
 
 ## Quick start
 
@@ -19,12 +21,16 @@ cp .env.example .env
 docker compose up --build
 ```
 
-Then open http://localhost:8000/docs. Trigger `POST /connectors/mock/sync` and search with `POST /context/search`.
+Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `POST /agent/ask`.
 
 ## Live connectors
 
-Set `CONNECTOR_MODE=live` and populate the credentials for the sources you want to enable. Incomplete integrations are skipped rather than preventing startup. Workday endpoints and response mapping are tenant-specific. Use least-privilege credentials and never commit secrets.
+Set `CONNECTOR_MODE=live` and populate credentials for the sources you want to enable. Incomplete integrations are skipped rather than preventing startup. Workday resource paths and response mapping are tenant-specific. Use least-privilege credentials and never commit secrets.
 
-## Important scope
+## Optional LLM
 
-This is an evolving reference implementation, not a certified production service. OAuth token acquisition/refresh, source-native ACL synchronization, delta subscriptions, durable outbox projection, retries, audit-grade identity, and production secret management remain explicit hardening tasks. Do not expose the local Docker services to the public internet.
+Set `OPENAI_API_KEY` and `OPENAI_MODEL` to enable model-backed grounded answers. Without a key, the LangGraph workflow returns retrieved evidence deterministically. The model receives only ACL-filtered context and is instructed to treat source text as untrusted data.
+
+## Scope and hardening
+
+This is an evolving reference implementation, not a certified production service. Source-native ACL extraction, OAuth token acquisition/refresh, connector delta subscriptions, graph entity resolution, vector embeddings, durable outbox projection, advanced retry policies, audit-grade identity and production secret management remain explicit hardening tasks. Docker Compose credentials and disabled OpenSearch security are local-development settings only.
