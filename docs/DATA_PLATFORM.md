@@ -132,22 +132,22 @@ Incremental mode sets Spark's dynamic partition overwrite behavior. Silver and G
 Example Raw-to-Silver incremental run:
 
 ```bash
-spark-submit jobs/glue/transform_raw_to_silver.py \\
-  --input-path s3a://enterprise-lake/raw/tenant_id=tenant-a/year=2026/month=12/day=30/ \\
-  --output-path s3a://enterprise-lake/silver/enterprise_records/ \\
-  --quarantine-path s3a://enterprise-lake/quarantine/raw_to_silver/ \\
-  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \\
+spark-submit jobs/glue/transform_raw_to_silver.py \
+  --input-path s3a://enterprise-lake/raw/tenant_id=tenant-a/year=2026/month=12/day=30/ \
+  --output-path s3a://enterprise-lake/silver/enterprise_records/ \
+  --quarantine-path s3a://enterprise-lake/quarantine/raw_to_silver/ \
+  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \
   --batch-id tenant-a-20261230-ingest-001
 ```
 
 Example Gold incremental run:
 
 ```bash
-spark-submit jobs/glue/transform_silver_to_gold.py \\
-  --input-path s3a://enterprise-lake/silver/enterprise_records/ \\
-  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \\
-  --quarantine-path s3a://enterprise-lake/quarantine/silver_to_gold/ \\
-  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \\
+spark-submit jobs/glue/transform_silver_to_gold.py \
+  --input-path s3a://enterprise-lake/silver/enterprise_records/ \
+  --output-path s3a://enterprise-lake/gold/daily_event_metrics/ \
+  --quarantine-path s3a://enterprise-lake/quarantine/silver_to_gold/ \
+  --write-mode incremental --start-date 2026-12-30 --end-date 2026-12-30 \
   --batch-id gold-20261230-run-001
 ```
 
