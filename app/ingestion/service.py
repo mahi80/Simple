@@ -39,10 +39,10 @@ class IngestionService:
         return published
 
     async def sync(self, connector: Connector, tenant_id: str, page_limit: int = 20):
+        kafka_published = await self._dispatch_outbox()
         cursor = await self.store.get_checkpoint(connector.name, tenant_id)
         total = 0
         pages = 0
-        kafka_published = 0
         while pages < page_limit:
             records, next_cursor = await connector.fetch_records(cursor)
             if records:
