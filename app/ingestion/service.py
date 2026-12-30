@@ -22,27 +22,47 @@ class IngestionService:
         self.publisher = publisher
         self.lake = lake
 
+    async def _dispatch_outbox(self, limit: int = 100) -> int:
+        if self.publisher is None:
+            return 0
+        published = 0
+        pending = await self.store.pending_outbox(limit=limit)
+        for item in pending:
+            event = RecordEvent.model_validate(item["payload"])
+            try:
+                await self.publisher.publish(event)
+            except Exception as exc:
+                await self.store.mark_outbox_failed(item["event_id"], str(exc))
+                raise
+            await self.store.mark_outbox_published(item["event_id"])
+            published += 1
+        return published
+
     async def sync(self, connector: Connector, tenant_id: str, page_limit: int = 20):
         cursor = await self.store.get_checkpoint(connector.name, tenant_id)
         total = 0
         pages = 0
+        kafka_published = 0
         while pages < page_limit:
             records, next_cursor = await connector.fetch_records(cursor)
             if records:
-                await self.store.upsert_records(records)
+                events = [RecordEvent.from_record(record) for record in records]
+                # Record state and Kafka publication intent are committed atomically.
+                await self.store.upsert_records(
+                    records,
+                    outbox_events=events if self.publisher else None,
+                    topic=self.publisher.topic if self.publisher else "enterprise.records.v1",
+                )
+                kafka_published += await self._dispatch_outbox()
                 if self.graph:
                     await self.graph.upsert_records(records)
                 if self.search:
                     await self.search.upsert_records(records)
-                events = [RecordEvent.from_record(record) for record in records]
-                if self.publisher:
-                    for event in events:
-                        await self.publisher.publish(event)
                 if self.lake:
                     await asyncio.to_thread(self.lake.write_events, events)
             total += len(records)
             pages += 1
-            # Checkpoint only after all configured sinks succeed. Stable event IDs make retries deduplicable.
+            # Advance only after the database, outbox/Kafka, graph, search and S3 sinks succeed.
             await self.store.save_checkpoint(connector.name, tenant_id, next_cursor)
             if not next_cursor:
                 break
@@ -53,5 +73,6 @@ class IngestionService:
             "pages": pages,
             "next_cursor": cursor,
             "kafka_published": self.publisher is not None,
+            "kafka_events_published": kafka_published,
             "s3_landed": self.lake is not None,
         }
