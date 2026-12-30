@@ -46,9 +46,11 @@ async def lifespan(app: FastAPI):
             await outbox_task
         except asyncio.CancelledError:
             pass
-        await publisher.close()
-    await postgres.close()
-    await graph.close()
+        try:
+            await publisher.close()
+        finally:
+            await postgres.close()
+            await graph.close()
 
 
 app = FastAPI(title="Enterprise Intelligence Platform", version="0.2.1", lifespan=lifespan)
