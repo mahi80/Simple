@@ -108,7 +108,7 @@ resource "aws_glue_job" "raw_to_silver" {
   depends_on = [
     aws_iam_role_policy_attachment.glue_etl_service,
     aws_iam_role_policy.glue_etl_lake_access,
-    aws_s3_object.glue_silver_script
+    aws_s3_object.glue_silver_script,
   ]
 }
 
@@ -130,7 +130,6 @@ resource "aws_glue_crawler" "silver_events" {
 
   depends_on = [aws_iam_role_policy_attachment.glue_service, aws_iam_role_policy.lake_read]
 }
-
 
 resource "aws_glue_job" "silver_to_gold" {
   name              = "${var.name_prefix}-silver-to-gold"
@@ -165,7 +164,7 @@ resource "aws_glue_job" "silver_to_gold" {
   depends_on = [
     aws_iam_role_policy_attachment.glue_etl_service,
     aws_iam_role_policy.glue_etl_lake_access,
-    aws_s3_object.glue_gold_script
+    aws_s3_object.glue_gold_script,
   ]
 }
 
