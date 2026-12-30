@@ -32,7 +32,7 @@ Open http://localhost:8000/docs, call `POST /connectors/mock/sync`, then use `PO
 
 See [docs/DATA_PLATFORM.md](docs/DATA_PLATFORM.md) for the Kafka event contract, local Redpanda/MinIO setup, S3 partition layout, Glue Crawler behavior and Terraform deployment.
 
-**Scope note:** Kafka and S3/Glue components are implemented as reusable modules, but the existing connector sync endpoint is not yet wired to publish every ingested record to Kafka or automatically land every batch in S3. Redpanda and MinIO are local emulators, not AWS MSK or S3. Glue Crawler discovers schema metadata; Glue ETL/Spark jobs and curated Silver/Gold transformations remain subsequent work.
+**Scope note:** Connector sync persists records to PostgreSQL, Neo4j and OpenSearch, publishes versioned Kafka events, and lands each page in the S3-compatible raw zone before advancing its checkpoint. Redpanda and MinIO are local-compatible services, not AWS MSK or S3. AWS Emulator is for API/SDK integration testing, not production or IAM security validation. Glue 6.0 Local runs the raw-to-Silver Parquet job; it does not emulate the managed Glue control plane or Crawler. Gold-layer aggregates remain future work.
 
 ## Live connectors
 
