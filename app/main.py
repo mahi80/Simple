@@ -64,7 +64,7 @@ async def connector_status():
     for connector in connectors:
         try:
             results.append(await connector.health())
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate connector health failures per adapter
             results.append({"name": connector.name, "status": "error", "detail": str(exc)})
     return {"connectors": results}
 
