@@ -29,7 +29,7 @@ class JiraConnector(Connector):
             fields = issue.get("fields", {})
             updated = fields.get("updated")
             try:
-                timestamp = datetime.fromisoformat(updated.replace("Z", "+00:00")) if updated else datetime.now(timezone.utc)
+                timestamp = datetime.fromisoformat(updated) if updated else datetime.now(timezone.utc)
             except ValueError:
                 timestamp = datetime.now(timezone.utc)
             records.append(EnterpriseRecord(
