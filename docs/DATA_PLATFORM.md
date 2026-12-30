@@ -36,7 +36,7 @@ terraform plan -var='lake_bucket_name=<globally-unique-bucket-name>'
 terraform apply -var='lake_bucket_name=<globally-unique-bucket-name>'
 ```
 
-Use an approved AWS identity (SSO/assumed role), remote state with locking and an environment-specific bucket name. Review the plan before applying. The Terraform does not provision MSK, networking, Glue ETL jobs, Lake Formation permissions or production KMS policies yet.
+Use an approved AWS identity (SSO/assumed role), remote state with locking and an environment-specific bucket name. Review the plan before applying. MSK Serverless can be provisioned optionally by setting `enable_msk_serverless=true`, `msk_subnet_ids` (at least two private subnets in separate Availability Zones) and `msk_security_group_ids`. The output exposes the IAM SASL bootstrap brokers and a narrowly scoped client policy ARN. Attach that policy to the workload role and configure the Kafka client with AWS MSK IAM authentication; the current local `aiokafka` publisher uses the standard Kafka protocol and does not yet implement the AWS IAM SASL signing plugin. Networking, Glue ETL jobs, Lake Formation permissions and production KMS policies remain deployment-specific follow-up work.
 
 ## Operational boundaries
 
