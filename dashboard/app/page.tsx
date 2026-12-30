@@ -101,7 +101,7 @@ export default function Dashboard() {
           ))}
           {!dependencies && <p className="empty">Dependency checks are loading.</p>}
         </div>
-        <p className="note">Checks execute read-only queries against PostgreSQL, Neo4j and OpenSearch. Kafka broker health is not yet measured here.</p>
+        <p className="note">Checks perform bounded, read-only connectivity probes for PostgreSQL, Neo4j, OpenSearch, Kafka topic metadata and S3-compatible bucket access. Storage object counts and byte totals are deliberately not inferred from a connectivity probe.</p>
       </section>
 
       <section className="grid-two">
@@ -115,7 +115,7 @@ export default function Dashboard() {
         <article className="panel">
           <div className="panel-heading"><div><p className="eyebrow">PIPELINE</p><h2>Data lake stages</h2></div><span className="pill neutral">AWS Glue · {glue?.region ?? "—"}</span></div>
           <div className="stage-list">
-            <div className="stage"><span className="stage-index">01</span><div><strong>Raw landing</strong><small>S3 / MinIO object metrics not yet exposed</small></div><span className="stage-state">Not measured</span></div>
+            <div className="stage"><span className="stage-index">01</span><div><strong>Raw landing</strong><small>S3 / MinIO connectivity is checked above</small></div><span className="stage-state">Not measured</span></div>
             {(["silver", "gold"] as const).map((key, index) => {
               const item = glue?.stages[key];
               const latest = item?.runs?.[0];
