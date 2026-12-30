@@ -1,26 +1,35 @@
 # Development
 
-## Run locally
+## Docker Compose (recommended)
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
 cp .env.example .env
-uvicorn app.main:app --reload
+docker compose up --build
 ```
 
-Open `/docs` for the FastAPI interface. The default `CONNECTOR_MODE=mock` requires no external credentials.
+Open `http://localhost:8000/docs`. The local stack includes PostgreSQL, Neo4j and OpenSearch.
 
-## Enable live connectors
+## Seed and query the synthetic enterprise
 
-Set `CONNECTOR_MODE=live` and configure credentials in `.env`. Use dedicated least-privilege service principals and API tokens. Do not commit secrets.
+1. Call `POST /connectors/mock/sync`.
+2. Call `POST /context/search` with tenant `demo-tenant`, a user ID and group IDs `engineering` and `security`.
+3. Call `POST /agent/ask` with the same request to run the LangGraph retrieval-and-answer workflow.
+
+The synthetic connector creates employee, project, document and issue records. Synthetic records are marked in their attributes.
+
+## Live connectors
+
+Set `CONNECTOR_MODE=live` and configure the credentials for the sources you want to enable. Incomplete integrations are skipped rather than preventing startup.
 
 - Microsoft Graph: bearer token with only the required directory and content scopes.
 - Jira: Jira Cloud base URL, service account email and API token.
 - Salesforce: instance URL and OAuth access token from an approved Connected App flow.
 - Workday: tenant-approved REST resource URL and OAuth token. Resource paths and payload mappings are tenant-specific.
 
-## Important implementation notes
+## Host-based development
 
-This first connector slice establishes API access and normalization. Production hardening still required before enterprise use: OAuth token acquisition/refresh, host allowlisting for pagination URLs, durable sync checkpoints, retry/backoff with jitter, rate-limit handling, delta queries/webhooks, ACL ingestion, deletion tombstones, persistence, and tenant-specific Workday mapping.
+If running Uvicorn outside Docker, change database and service hostnames in `.env` to `localhost`, then install `pip install -e ".[dev]"`.
+
+## Security notes
+
+The Docker Compose credentials and disabled OpenSearch security are for local development only. Never expose these ports publicly. Production requires managed secrets, TLS, strong service credentials, source-native ACL extraction, OAuth refresh, rate-limit-aware retry, outbox-based projection and audit-grade identity.
