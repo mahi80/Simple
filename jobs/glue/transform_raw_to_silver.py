@@ -31,7 +31,7 @@ def main(argv: list[str] | None = None) -> None:
     job = Job(glue_context)
     job.init(args.job_name, {"JOB_NAME": args.job_name})
 
-    raw = spark.read.json(args.input_path)
+    raw = spark.read.option("recursiveFileLookup", "true").json(args.input_path)
     required = ["event_id", "schema_version", "tenant_id", "record_id", "occurred_at"]
     missing = [name for name in required if name not in raw.columns]
     if missing:
