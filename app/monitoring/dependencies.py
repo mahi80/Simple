@@ -6,14 +6,26 @@ import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
+from aiokafka import AIOKafkaConsumer
 from sqlalchemy import text
 
 
 class DependencyMonitor:
-    def __init__(self, postgres: Any, graph: Any, search: Any):
+    def __init__(
+        self,
+        postgres: Any,
+        graph: Any,
+        search: Any,
+        lake: Any,
+        kafka_bootstrap_servers: str,
+        kafka_topic: str,
+    ):
         self.postgres = postgres
         self.graph = graph
         self.search = search
+        self.lake = lake
+        self.kafka_bootstrap_servers = kafka_bootstrap_servers
+        self.kafka_topic = kafka_topic
 
     async def _postgres(self) -> dict[str, Any]:
         async with self.postgres.engine.connect() as connection:
@@ -37,17 +49,49 @@ class DependencyMonitor:
             "detail": f"Cluster status: {cluster_status}",
         }
 
+    async def _kafka(self) -> dict[str, Any]:
+        consumer = AIOKafkaConsumer(
+            bootstrap_servers=self.kafka_bootstrap_servers,
+            request_timeout_ms=3000,
+            metadata_max_age_ms=3000,
+        )
+        try:
+            await consumer.start()
+            partitions = await consumer.partitions_for_topic(self.kafka_topic)
+            if not partitions:
+                return {
+                    "status": "unhealthy",
+                    "detail": f"Topic metadata unavailable: {self.kafka_topic}",
+                }
+            return {
+                "status": "healthy",
+                "detail": f"Broker reachable; {len(partitions)} topic partition(s)",
+            }
+        finally:
+            await consumer.stop()
+
+    async def _object_storage(self) -> dict[str, Any]:
+        await asyncio.to_thread(
+            self.lake.client.head_bucket, Bucket=self.lake.bucket
+        )
+        return {
+            "status": "healthy",
+            "detail": f"S3-compatible bucket reachable: {self.lake.bucket}",
+        }
+
     async def get_status(self) -> dict[str, Any]:
         checks = {
             "postgresql": self._postgres,
             "neo4j": self._neo4j,
             "opensearch": self._opensearch,
+            "kafka": self._kafka,
+            "object_storage": self._object_storage,
         }
         results: dict[str, Any] = {}
 
         async def run(name: str, check: Any) -> None:
             try:
-                results[name] = await asyncio.wait_for(check(), timeout=5)
+                results[name] = await asyncio.wait_for(check(), timeout=6)
             except Exception as exc:  # noqa: BLE001 - report each dependency independently
                 results[name] = {
                     "status": "unhealthy",
