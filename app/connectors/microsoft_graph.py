@@ -17,7 +17,7 @@ class MicrosoftGraphConnector(Connector):
         return {"name": self.name, "status": "ok"}
 
     async def fetch_records(self, cursor: str | None = None):
-        # Graph returns @odata.nextLink. Follow only URLs from the trusted Graph host in a hardened deployment.
+        # Graph returns @odata.nextLink; JsonApi enforces same-origin pagination before sending credentials.
         data = await self.api.get(cursor or "/users", None if cursor else {"$top": 100, "$select": "id,displayName,jobTitle,department,mail"})
         now = datetime.now(timezone.utc)
         records = [EnterpriseRecord(
