@@ -49,9 +49,9 @@ resource "aws_iam_role" "glue_crawler" {
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
+      Effect    = "Allow"
       Principal = { Service = "glue.amazonaws.com" }
-      Action = "sts:AssumeRole"
+      Action    = "sts:AssumeRole"
     }]
   })
 }
@@ -67,10 +67,10 @@ resource "aws_iam_role_policy" "lake_read" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
-      Action = ["s3:ListBucket", "s3:GetBucketLocation"]
+      Effect   = "Allow"
+      Action   = ["s3:ListBucket", "s3:GetBucketLocation"]
       Resource = [aws_s3_bucket.lake.arn]
-    }, {
+      }, {
       Effect = "Allow"
       Action = ["s3:GetObject"]
       Resource = [
@@ -87,7 +87,7 @@ resource "aws_glue_crawler" "raw_events" {
   role          = aws_iam_role.glue_crawler.arn
   database_name = aws_glue_catalog_database.enterprise.name
   table_prefix  = "raw_"
-  schedule = var.glue_crawler_schedule != "" ? var.glue_crawler_schedule : null
+  schedule      = var.glue_crawler_schedule != "" ? var.glue_crawler_schedule : null
 
   s3_target {
     path = "s3://${aws_s3_bucket.lake.bucket}/raw/"
@@ -133,8 +133,8 @@ resource "aws_iam_policy" "msk_client" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Effect = "Allow"
-      Action = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
+      Effect   = "Allow"
+      Action   = ["kafka-cluster:Connect", "kafka-cluster:DescribeCluster"]
       Resource = [aws_msk_serverless_cluster.events[0].arn]
     }, {
       Effect = "Allow"
